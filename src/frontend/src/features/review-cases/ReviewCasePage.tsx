@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   Alert,
+  Box,
   Button,
   MenuItem,
   Paper,
@@ -24,6 +25,7 @@ import { ApiError, NetworkError, StaleSessionError, UnexpectedResponseError } fr
 import { browserAuthMode } from '../../shared/auth/auth-mode';
 import { endSession, useSession } from '../../shared/auth/session';
 import { formatMoney } from '../../shared/money/money';
+import { StatusLabel } from '../../shared/ui/StatusLabel';
 import {
   listReviewCaseAudit,
   type ReviewCaseAuditEntry,
@@ -38,6 +40,7 @@ import {
   type ReviewCaseStatusName,
 } from './review-case-api';
 import { reviewCaseFilterSchema, type ReviewCaseFilterValues } from './review-case-filters';
+import { outcomeLabel, reasonLabels, recordedSource, sourceLabels } from './review-case-labels';
 import { getReviewCaseAssignment } from './review-case-assignment-api';
 import {
   ReviewCaseAssignmentRecovery,
@@ -247,14 +250,16 @@ export function ReviewCasePage() {
         <Alert severity="warning">The selected review case address is not valid. The list can still be read.</Alert>
       ) : null}
       {readable && paginationValid && filtersValid ? (
-        <FilterForm
-          status={statusFilter}
-          invoiceId={invoiceId}
-          bankTransactionId={bankTransactionId}
-          onApply={(nextStatus, nextInvoiceId, nextBankId) => {
-            writeList(defaultPage, pageSize ?? defaultPageSize, nextStatus, nextInvoiceId, nextBankId, null);
-          }}
-        />
+        <Box sx={{ containerType: 'inline-size' }}>
+          <FilterForm
+            status={statusFilter}
+            invoiceId={invoiceId}
+            bankTransactionId={bankTransactionId}
+            onApply={(nextStatus, nextInvoiceId, nextBankId) => {
+              writeList(defaultPage, pageSize ?? defaultPageSize, nextStatus, nextInvoiceId, nextBankId, null);
+            }}
+          />
+        </Box>
       ) : null}
       {readable && paginationValid && filtersValid && listQuery.isPending ? <LoadingList /> : null}
       {readable && paginationValid && filtersValid && listQuery.isError ? (
@@ -335,11 +340,20 @@ function FilterForm({
   }, [form, status, invoiceId, bankTransactionId]);
 
   return (
-    <Stack
-      direction="row"
-      spacing={1}
-      sx={{ alignItems: 'flex-start', flexWrap: 'wrap' }}
+    <Box
       component="form"
+      sx={{
+        display: 'grid',
+        alignItems: 'start',
+        gap: 1,
+        gridTemplateColumns: 'minmax(0, 1fr)',
+        '@container (min-width: 26rem)': {
+          gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+        },
+        '@container (min-width: 53rem)': {
+          gridTemplateColumns: '10rem repeat(2, minmax(0, 1fr)) auto',
+        },
+      }}
       onSubmit={form.handleSubmit((values) => {
         onApply(
           values.status === '' ? null : values.status,
@@ -352,7 +366,7 @@ function FilterForm({
         name="status"
         control={form.control}
         render={({ field }) => (
-          <TextField select label="Status" value={field.value} onChange={field.onChange} onBlur={field.onBlur} sx={{ minWidth: 160 }}>
+          <TextField select label="Status" value={field.value} onChange={field.onChange} onBlur={field.onBlur}>
             <MenuItem value="">All</MenuItem>
             {statuses.map((item) => <MenuItem key={item} value={item}>{item}</MenuItem>)}
           </TextField>
@@ -368,7 +382,7 @@ function FilterForm({
             onChange={field.onChange}
             onBlur={field.onBlur}
             error={fieldState.error !== undefined}
-            helperText={fieldState.error?.message}
+            helperText={fieldState.error?.message ?? ' '}
           />
         )}
       />
@@ -382,12 +396,12 @@ function FilterForm({
             onChange={field.onChange}
             onBlur={field.onBlur}
             error={fieldState.error !== undefined}
-            helperText={fieldState.error?.message}
+            helperText={fieldState.error?.message ?? ' '}
           />
         )}
       />
       <Button type="submit" variant="outlined">Apply filters</Button>
-    </Stack>
+    </Box>
   );
 }
 
@@ -439,8 +453,8 @@ function ReviewCaseTable({
                     {`Show review case ${item.reviewCaseId}`}
                   </Button>
                 </TableCell>
-                <TableCell>{item.reason}</TableCell>
-                <TableCell>{item.status}</TableCell>
+                <TableCell>{reasonLabels[item.reason]}</TableCell>
+                <TableCell><CaseStatus status={item.status} /></TableCell>
                 <TableCell>{item.openedAt}</TableCell>
                 <TableCell>{item.note ?? 'None'}</TableCell>
               </TableRow>
@@ -459,6 +473,11 @@ function ReviewCaseTable({
       />
     </Paper>
   );
+}
+
+function CaseStatus({ status }: { status: ReviewCaseStatusName }) {
+  const tone = status === 'Open' ? 'warning' : status === 'Resolved' ? 'success' : 'neutral';
+  return <StatusLabel tone={tone}>{status}</StatusLabel>;
 }
 
 function SelectedReviewCase({
@@ -508,11 +527,11 @@ function SelectedReviewCase({
         They are not one atomic snapshot, not a reservation of funds, and not permission to allocate.
       </Typography>
       <Typography>{`Case ${item.reviewCaseId}`}</Typography>
-      <Typography>{`${item.reason} · ${item.status}`}</Typography>
-      <Typography>{`Source ${absent(item.sourceLabel)}`}</Typography>
+      <Typography>{reasonLabels[item.reason]} · <CaseStatus status={item.status} /></Typography>
+      <Typography>{`Source ${item.sourceLabel === null ? 'None' : sourceLabels[item.sourceLabel]}`}</Typography>
       <Typography>{`Opening note ${absent(item.note)}`}</Typography>
       <Typography>{`Resolution note ${absent(item.resolutionNote)}`}</Typography>
-      <Typography>{`Outcome ${absent(item.outcome)}`}</Typography>
+      <Typography>{`Outcome ${outcomeLabel(item.outcome)}`}</Typography>
       <Typography>{`Allocation ${absent(item.allocationId)}`}</Typography>
       <Typography>{`Opened ${item.openedAt}`}</Typography>
       <Typography>{`Closed ${absent(item.closedAt)}`}</Typography>
@@ -621,10 +640,10 @@ function AuditEntry({ entry }: { entry: ReviewCaseAuditEntry }) {
 function OpenedPayload({ entry }: { entry: ReviewCaseAuditEntry }) {
   return (
     <>
-      <Typography>{`Reason ${entry.reason ?? 'none'}`}</Typography>
+      <Typography>{`Reason ${entry.reason === null ? 'none' : reasonLabels[entry.reason]}`}</Typography>
       <Typography>{`Invoice id ${entry.invoiceId ?? 'none'}`}</Typography>
       <Typography>{`Bank transaction id ${entry.bankTransactionId ?? 'none'}`}</Typography>
-      <Typography>{`Source ${entry.sourceLabel ?? 'none'}`}</Typography>
+      <Typography>{`Source ${recordedSource(entry.sourceLabel)}`}</Typography>
       <Typography>{`Note ${entry.note ?? 'none'}`}</Typography>
     </>
   );
@@ -633,7 +652,7 @@ function OpenedPayload({ entry }: { entry: ReviewCaseAuditEntry }) {
 function ResolvedPayload({ entry }: { entry: ReviewCaseAuditEntry }) {
   return (
     <>
-      <Typography>{`Outcome ${entry.outcome ?? 'none'}`}</Typography>
+      <Typography>{`Outcome ${outcomeLabel(entry.outcome)}`}</Typography>
       <Typography>{`Allocation ${entry.allocationId ?? 'none'}`}</Typography>
       <Typography>{`Resolution note ${entry.resolutionNote ?? 'none'}`}</Typography>
     </>

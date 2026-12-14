@@ -20,6 +20,7 @@ import { useSearchParams } from 'react-router';
 import { ApiError, NetworkError, UnexpectedResponseError } from '../../shared/api/errors';
 import { useSession } from '../../shared/auth/session';
 import { formatMoney } from '../../shared/money/money';
+import { StatusLabel } from '../../shared/ui/StatusLabel';
 import { CookieAllocationForm, CookieReversalControl, CookieReversalOutcome, CookieReversalRecovery } from '../reconciliation/CookieFinancialWrites';
 import { listAllocationAudit, type AllocationAuditEntry } from './allocation-audit-api';
 import { listAllocationHistory, type AllocationHistoryItem } from './allocation-history-api';
@@ -271,7 +272,11 @@ function HistoryRows({
           </Stack>
         </TableCell>
         <TableCell align="right">{formatMoney(item.amount, item.currency)}</TableCell>
-        <TableCell>{item.status === 'confirmed' ? 'Confirmed' : 'Reversed'}</TableCell>
+        <TableCell>
+          <StatusLabel tone={item.status === 'confirmed' ? 'success' : 'neutral'}>
+            {item.status === 'confirmed' ? 'Confirmed' : 'Reversed'}
+          </StatusLabel>
+        </TableCell>
         <TableCell>
           {item.status === 'confirmed'
             ? 'Not reversed'

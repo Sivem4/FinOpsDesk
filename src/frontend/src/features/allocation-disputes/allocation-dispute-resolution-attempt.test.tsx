@@ -35,6 +35,28 @@ const organizationId = '11111111-1111-1111-1111-111111111111';
 const reason = 'counterparty challenge';
 
 describe('allocation dispute resolution attempt', () => {
+  it('displays Not upheld while submitting not_upheld', async () => {
+    const user = userEvent.setup();
+    const bodies: string[] = [];
+    const stored = decision({ outcome: 'not_upheld' });
+    server.use(
+      http.get('/api/allocation-disputes/:disputeId/resolution', () => HttpResponse.json({
+        disputeId, decision: bodies.length === 0 ? null : stored,
+      })),
+      http.post('/api/allocation-disputes/:disputeId/resolution', async ({ request }) => {
+        bodies.push(await request.text());
+        return HttpResponse.json(stored, { status: 201 });
+      }),
+    );
+    signIn();
+    renderPanel(disputeId);
+    await user.click(await screen.findByRole('radio', { name: 'Not upheld' }));
+    await user.type(screen.getByLabelText('Reason'), reason);
+    await user.click(screen.getByRole('button', { name: 'Record decision' }));
+    expect(await screen.findByText('Outcome Not upheld')).toBeVisible();
+    expect(bodies).toEqual([JSON.stringify({ outcome: 'not_upheld', reason })]);
+  });
+
   it('keeps the new attempt closed while the fresh read is still running', async () => {
     const user = userEvent.setup();
     const posts: Array<{ key: string | null; body: string }> = [];
@@ -119,7 +141,7 @@ describe('allocation dispute resolution attempt', () => {
     view.unmount();
     renderPanel(disputeId);
     expect(screen.queryByText('Decyzja zapisana.')).not.toBeInTheDocument();
-    expect(await screen.findByText(`Outcome ${decision().outcome}`)).toBeInTheDocument();
+    expect(await screen.findByText('Outcome Upheld')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Record decision' })).not.toBeInTheDocument();
     expect(posts).toBe(1);
     expect(resolutionBoundaryForTests(epoch(), disputeId).confirmed).not.toBeNull();
@@ -471,7 +493,7 @@ describe('allocation dispute resolution attempt', () => {
 
     sessionStore.rotate(tokenWithoutSubject(), 4_000_000_000, null);
     renderPanel(disputeId);
-    expect(await screen.findByText(`Outcome ${decision().outcome}`)).toBeInTheDocument();
+    expect(await screen.findByText('Outcome Upheld')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Record decision' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Send the same decision again' })).not.toBeInTheDocument();
   });
@@ -533,7 +555,7 @@ describe('allocation dispute resolution attempt', () => {
     expect(screen.queryByText('Decyzja zapisana.')).not.toBeInTheDocument();
     view.rerender(panel(disputeId));
     expect(screen.queryByText('Decyzja zapisana.')).not.toBeInTheDocument();
-    expect(await screen.findByText(`Outcome ${decision().outcome}`)).toBeInTheDocument();
+    expect(await screen.findByText('Outcome Upheld')).toBeInTheDocument();
   });
 
   it('keeps a verified first post closed when descriptor removal fails', async () => {
@@ -761,7 +783,7 @@ describe('allocation dispute resolution attempt', () => {
     expect(await screen.findByText(variant.message)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Record decision' })).not.toBeInTheDocument();
     expect(screen.queryByText('No decision is stored.')).not.toBeInTheDocument();
-    expect(screen.queryByText(`Outcome ${decision().outcome}`)).not.toBeInTheDocument();
+    expect(screen.queryByText('Outcome Upheld')).not.toBeInTheDocument();
     expect(posts).toBe(1);
     expect(sessionStore.getSnapshot().token).toBe(token);
     if (variant.updateAccess) {

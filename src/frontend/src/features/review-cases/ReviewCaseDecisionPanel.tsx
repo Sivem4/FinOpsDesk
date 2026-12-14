@@ -46,6 +46,7 @@ import {
   type ReviewCaseResolveFormValues,
 } from './review-case-decision-request';
 import { developmentActorId, developmentOrganizationId } from './review-case-open-request';
+import { outcomeLabel, outcomeLabels } from './review-case-labels';
 import { startReviewCaseSummaryRefresh } from './review-case-summary-api';
 
 const emptyResolve: ReviewCaseResolveFormValues = {
@@ -378,7 +379,7 @@ function ResolveForm({
             }}
             onBlur={field.onBlur}
           >
-            {reviewCaseDecisionOutcomes.map((item) => <MenuItem key={item} value={item}>{item}</MenuItem>)}
+            {reviewCaseDecisionOutcomes.map((item) => <MenuItem key={item} value={item}>{outcomeLabels[item]}</MenuItem>)}
           </TextField>
         )}
       />
@@ -496,7 +497,7 @@ function StoredDecision({
       </Alert>
       <Typography>{attempt.operation === 'ReviewCaseResolve' ? 'Resolve' : 'Dismiss'}</Typography>
       <Typography>{`Case ${attempt.caseId}`}</Typography>
-      <Typography>{`Outcome ${attempt.outcome ?? 'none'}`}</Typography>
+      <Typography>{`Outcome ${outcomeLabel(attempt.outcome)}`}</Typography>
       <Typography>{`Allocation ${attempt.allocationId ?? 'none'}`}</Typography>
       <Typography>{`Resolution note ${attempt.resolutionNote ?? 'none'}`}</Typography>
       {attempt.lifecycle !== 'refused' ? (
@@ -578,7 +579,7 @@ function VerifiedDecision({ result }: { result: VerifiedReviewCaseDecision }) {
       <div>The review case matches this decision.</div>
       <div>{`Case ${result.reviewCaseId}`}</div>
       <div>{`Status ${result.status}`}</div>
-      <div>{`Outcome ${result.outcome ?? 'none'}`}</div>
+      <div>{`Outcome ${outcomeLabel(result.outcome)}`}</div>
       <div>{`Allocation ${result.allocationId ?? 'none'}`}</div>
       <div>{`Resolution note ${result.resolutionNote ?? 'none'}`}</div>
     </Alert>

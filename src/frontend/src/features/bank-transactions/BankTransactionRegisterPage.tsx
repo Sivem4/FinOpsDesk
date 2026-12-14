@@ -20,6 +20,7 @@ import { ApiError, NetworkError, UnexpectedResponseError } from '../../shared/ap
 import { browserAuthMode } from '../../shared/auth/auth-mode';
 import { endSession, useSession } from '../../shared/auth/session';
 import { compareDecimalAmounts, formatMoney, readMoneyAmount, type DecimalString } from '../../shared/money/money';
+import { StatusLabel } from '../../shared/ui/StatusLabel';
 import { listBankTransactions, type BankTransactionListItem } from './bank-transaction-api';
 
 const defaultPage = 1;
@@ -53,7 +54,7 @@ export function BankTransactionRegisterPage({ showImportLink = true }: { showImp
 
   return (
     <Stack spacing={2}>
-      <Stack direction="row" spacing={2} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+      <Stack direction="row" useFlexGap spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
         <Typography variant="h4" component="h1">
           Bank transactions
         </Typography>
@@ -159,7 +160,7 @@ function BankTransactionTable({
                 <TableCell align="right">{formatMoney(item.allocatedAmount, item.allocatedCurrency)}</TableCell>
                 <TableCell align="right">{formatMoney(item.unappliedAmount, item.unappliedCurrency)}</TableCell>
                 <TableCell>{sourceLabel(item)}</TableCell>
-                <TableCell>{allocationState(item.allocatedAmount, item.unappliedAmount)}</TableCell>
+                <TableCell><AllocationState allocated={item.allocatedAmount} unapplied={item.unappliedAmount} /></TableCell>
                 <TableCell>
                   <Button
                     component={Link}
@@ -187,16 +188,16 @@ function BankTransactionTable({
   );
 }
 
-function allocationState(allocatedAmount: DecimalString, unappliedAmount: DecimalString): string {
-  if (compareDecimalAmounts(unappliedAmount, zero) === 0) {
-    return 'Fully allocated';
+function AllocationState({ allocated, unapplied }: { allocated: DecimalString; unapplied: DecimalString }) {
+  if (compareDecimalAmounts(unapplied, zero) === 0) {
+    return <StatusLabel tone="success">Fully allocated</StatusLabel>;
   }
 
-  if (compareDecimalAmounts(allocatedAmount, zero) === 0) {
-    return 'Unallocated';
+  if (compareDecimalAmounts(allocated, zero) === 0) {
+    return <StatusLabel>Unallocated</StatusLabel>;
   }
 
-  return 'Partially allocated';
+  return <StatusLabel tone="info">Partially allocated</StatusLabel>;
 }
 
 function sourceLabel(item: BankTransactionListItem): string {

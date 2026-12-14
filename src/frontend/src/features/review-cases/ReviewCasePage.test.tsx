@@ -64,6 +64,55 @@ describe('review case page', () => {
     expect(posts).toBe(0);
   });
 
+  it.each([
+    ['None', null, 'None'],
+    ['Manual', 'manual', 'Manual'],
+    ['Exact matching', 'exact-1', 'Exact matching (exact-1)'],
+    ['Smart suggestions', 'smart-1', 'Smart suggestions (smart-1)'],
+  ] as const)('shows %s and replays the original opening with its optional source', async (label, source, recorded) => {
+    const user = userEvent.setup();
+    const posts: { key: string | null; body: string }[] = [];
+    server.use(
+      http.get('/api/review-cases/summary', () => text(summaryDocument())),
+      http.get('/api/review-cases', () => text(listDocument())),
+      http.post('/api/review-cases', async ({ request }) => {
+        posts.push({ key: request.headers.get('Idempotency-Key'), body: await request.text() });
+        return HttpResponse.error();
+      }),
+    );
+    sessionStore.rotate(fakeJwt(), 4_000_000_000, null);
+    renderPage('/review-cases');
+
+    expect(await screen.findByRole('cell', { name: 'Competing match' })).toBeVisible();
+    expect(screen.getByLabelText('Reason')).toHaveTextContent('Needs investigation');
+    await user.click(screen.getByLabelText('Reason'));
+    await user.click(screen.getByRole('option', { name: 'Competing match' }));
+    await user.type(screen.getByLabelText('Opening invoice id'), invoiceId);
+    await user.type(screen.getByLabelText('Opening bank transaction id'), bankId);
+    await user.click(screen.getByLabelText('Source'));
+    await user.click(screen.getByRole('option', { name: label }));
+    const note = 'CompetingMatch exact-1';
+    await user.type(screen.getByLabelText('Opening note'), note);
+    await user.click(screen.getByRole('button', { name: 'Open review case' }));
+
+    const retry = await screen.findByRole('button', { name: 'Send the same opening again' });
+    expect(screen.getByText('Reason Competing match')).toBeVisible();
+    expect(screen.getByText(`Source ${recorded}`)).toBeVisible();
+    expect(screen.getByText(`Note ${note}`)).toBeVisible();
+    const body = JSON.stringify({
+      reason: 'CompetingMatch', invoiceId, bankTransactionId: bankId,
+      ...(source === null ? {} : { sourceLabel: source }), note,
+    });
+    expect(posts[0].body).toBe(body);
+    expect(posts[0].key).toBeTruthy();
+    expect(JSON.parse(sessionStorage.getItem(reviewCaseOpenAttemptStorageKey)!)).toMatchObject({
+      sourceLabel: source, requestBody: body, idempotencyKey: posts[0].key,
+    });
+    await user.click(retry);
+    await waitFor(() => expect(posts).toEqual([posts[0], posts[0]]));
+    await waitFor(() => expect(retry).toBeEnabled());
+  }, 15000);
+
   it('does not show opening or recovery in a cookie session', async () => {
     vi.stubEnv('VITE_AUTH_MODE', 'cookie');
     sessionStorage.setItem(reviewCaseOpenAttemptStorageKey, '{"schemaVersion":1}');
@@ -739,10 +788,10 @@ describe('review case page', () => {
     const resolved = renderPage(`/review-cases?selected=${caseId}`);
 
     expect(await screen.findByText(`Case ${caseId}`)).toBeInTheDocument();
-    expect(screen.getByText('Source exact-1')).toBeInTheDocument();
+    expect(screen.getByText('Source Exact matching')).toBeInTheDocument();
     expect(screen.getByText('Opening note recorded from the matcher')).toBeInTheDocument();
     expect(screen.getByText('Resolution note allocation was already recorded')).toBeInTheDocument();
-    expect(screen.getByText('Outcome AllocationRecorded')).toBeInTheDocument();
+    expect(screen.getByText('Outcome Allocation recorded')).toBeInTheDocument();
     expect(screen.getByText(`Allocation ${allocationId}`)).toBeInTheDocument();
     expect(screen.getByText('Opened 2026-11-05T09:00:00Z')).toBeInTheDocument();
     expect(screen.getByText('Closed 2026-11-05T09:30:00Z')).toBeInTheDocument();
@@ -756,7 +805,9 @@ describe('review case page', () => {
 
     renderPage(`/review-cases?selected=${dismissedCaseId}`);
     expect(await screen.findByText('Resolution note closed without an allocation')).toBeInTheDocument();
-    expect(screen.getByText('NeedsInvestigation · Dismissed')).toBeInTheDocument();
+    const detail = screen.getByRole('region', { name: 'Selected review case' });
+    expect(detail).toHaveTextContent('Needs investigation · Dismissed');
+    expect(within(detail).getByText('Source Smart suggestions')).toBeInTheDocument();
     expect(screen.getByText('Outcome none')).toBeInTheDocument();
     expect(screen.getByText('Allocation none')).toBeInTheDocument();
     expect(screen.getByText('Opening note none')).toBeInTheDocument();
@@ -798,7 +849,7 @@ describe('review case page', () => {
             sourceLabel: null,
             note: null,
           }),
-          auditEntry({ id: openedAuditId, action: 'Opened', actorId: 'actor with spaces', recordedAt: '2026-11-05T09:00:00Z' }),
+          auditEntry({ id: openedAuditId, action: 'Opened', actorId: 'actor with spaces', sourceLabel: 'smart-1', recordedAt: '2026-11-05T09:00:00Z' }),
         ]));
       }),
       http.post('/api/review-cases', () => {
@@ -826,7 +877,8 @@ describe('review case page', () => {
     const actor = await screen.findByText('Actor actor with spaces');
     const closer = screen.getByText('Actor later-closer');
     expect(closer.compareDocumentPosition(actor) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByText('Reason CompetingMatch')).toBeInTheDocument();
+    expect(screen.getByText('Reason Competing match')).toBeInTheDocument();
+    expect(screen.getByText('Source Smart suggestions (smart-1)')).toBeInTheDocument();
     expect(screen.getByText('Stored history is separate from the current case and from the balances above.')).toBeInTheDocument();
     expect(screen.queryByText('The opening entry is not in the stored history.')).not.toBeInTheDocument();
     expect(new URL(auditUrls[0] ?? 'http://localhost/missing').searchParams.get('page')).toBe('1');
@@ -934,7 +986,7 @@ describe('review case page', () => {
 
     const history = await screen.findByRole('region', { name: 'Stored history' });
     expect(within(history).getByText('Actor cookie-resolver')).toBeInTheDocument();
-    expect(within(history).getByText('Outcome NoActionRequired')).toBeInTheDocument();
+    expect(within(history).getByText('Outcome No action required')).toBeInTheDocument();
     expect(within(history).getByText('Allocation none')).toBeInTheDocument();
     expect(within(history).getByText('Resolution note handled in the book')).toBeInTheDocument();
     expect(screen.queryByText('Ada Operator')).not.toBeInTheDocument();
@@ -1382,6 +1434,54 @@ describe('review case decision page', () => {
   });
   const refreshedToken = 'AAAAAAAAB+M=';
   const organizationId = '11111111-1111-1111-1111-111111111111';
+
+  it.each([
+    ['Allocation recorded', 'AllocationRecorded', allocationId],
+    ['Handled externally', 'HandledOutside', null],
+  ] as const)('shows %s and retries the original decision body', async (label, outcome, allocation) => {
+    const user = userEvent.setup();
+    const bodies: string[] = [];
+    server.use(
+      http.get('/api/review-cases/summary', () => text(summaryDocument())),
+      http.get('/api/review-cases', () => text(listDocument())),
+      http.get('/api/review-cases/:id', () => text(detailFrom(caseDocument({ concurrencyToken: commandToken })))),
+      http.get('/api/review-cases/:id/assignment', () => HttpResponse.json({
+        reviewCaseId: caseId, assignee: null, concurrencyToken: commandToken,
+      })),
+      http.post(`/api/review-cases/${caseId}/resolve`, async ({ request }) => {
+        bodies.push(await request.text());
+        return bodies.length === 1 ? HttpResponse.error() : HttpResponse.json(decisionResponse('Resolved', outcome, allocation));
+      }),
+    );
+    sessionStore.rotate(fakeJwt(), 4_000_000_000, null);
+    renderPage(`/review-cases?selected=${caseId}`);
+    await user.click(await screen.findByRole('button', { name: 'Resolve' }));
+    expect(screen.getByLabelText('Outcome')).toHaveTextContent('No action required');
+    await user.click(screen.getByLabelText('Outcome'));
+    await user.click(screen.getByRole('option', { name: label }));
+    if (allocation !== null) {
+      await user.type(screen.getByLabelText('Decision allocation id'), allocation);
+    } else {
+      expect(screen.queryByLabelText('Decision allocation id')).not.toBeInTheDocument();
+    }
+    await user.type(screen.getByLabelText('Decision resolution note'), 'kept');
+    await user.click(screen.getByRole('button', { name: 'Resolve review case' }));
+
+    const retry = await screen.findByRole('button', { name: 'Send the same decision again' });
+    expect(screen.getByText(`Outcome ${label}`)).toBeVisible();
+    const body = JSON.stringify({
+      outcome, ...(allocation === null ? {} : { allocationId: allocation }),
+      resolutionNote: 'kept', concurrencyToken: commandToken,
+    });
+    expect(JSON.parse(sessionStorage.getItem(reviewCaseDecisionAttemptStorageKey)!)).toMatchObject({
+      outcome, requestBody: body,
+    });
+    await user.click(retry);
+    expect(await screen.findByText('The review case matches this decision.')).toBeVisible();
+    expect(screen.getByText(`Outcome ${label}`)).toBeVisible();
+    expect(bodies).toEqual([body, body]);
+    expect(sessionStorage.getItem(reviewCaseDecisionAttemptStorageKey)).toBeNull();
+  }, 15000);
 
   it('keeps the draft token when the selected case is refreshed', async () => {
     const user = userEvent.setup();

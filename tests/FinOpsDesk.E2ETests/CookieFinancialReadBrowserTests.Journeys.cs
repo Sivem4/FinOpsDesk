@@ -240,7 +240,7 @@ public sealed partial class CookieFinancialReadBrowserTests
         ILocator history = page.GetByRole(AriaRole.Region, new() { Name = "Stored history" });
         await history.GetByText("Opened").WaitForAsync();
         await history.GetByText("Actor e2e-review-audit-actor").WaitForAsync();
-        await history.GetByText("Reason CompetingMatch").WaitForAsync();
+        await history.GetByText("Reason Competing match").WaitForAsync();
         await history.GetByText("Note watch the zero balance").WaitForAsync();
         await history.GetByText("Stored history is separate from the current case and from the balances above.").WaitForAsync();
         Assert.Equal(0, await history.GetByText("OIDC Operator").CountAsync());

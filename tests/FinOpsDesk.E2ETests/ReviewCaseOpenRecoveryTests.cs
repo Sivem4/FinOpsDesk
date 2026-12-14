@@ -29,7 +29,7 @@ public sealed class ReviewCaseOpenRecoveryTests
             await host.SignInAsync();
             await host.Page.GetByRole(AriaRole.Link, new() { Name = "Review cases", Exact = true }).ClickAsync();
             await host.Page.GetByLabel("Reason").ClickAsync();
-            await host.Page.GetByRole(AriaRole.Option, new() { Name = "CompetingMatch", Exact = true }).ClickAsync();
+            await host.Page.GetByRole(AriaRole.Option, new() { Name = "Competing match", Exact = true }).ClickAsync();
             await host.Page.GetByLabel("Opening invoice id").FillAsync(invoiceId.ToString("D"));
             await host.Page.GetByLabel("Opening bank transaction id").FillAsync(bankTransactionId.ToString("D"));
             await host.Page.GetByLabel("Opening note").FillAsync("desk open");
