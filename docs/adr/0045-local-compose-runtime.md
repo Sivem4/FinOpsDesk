@@ -27,6 +27,8 @@ The derived SQL image returns to the pinned image user `mssql` before its entryp
 
 Image references are pinned to manifest-list digests resolved on 2026-11-10: .NET SDK and ASP.NET `10.0`, Node `24.18.0`, and SQL Server `2022-CU22-ubuntu-22.04`. The API and the migrator both use the ASP.NET digest. The required platform is Linux `amd64`. The build context excludes `.env` and `.env.*` at the repository root and in subdirectories. Compose runtime settings stay in the Compose file and the process environment.
 
+As of 2026-12-14, the SQL Server `2022-CU22-ubuntu-22.04` digest pins the image manifest for the required `linux/amd64` platform. The .NET SDK and ASP.NET images remain pinned to manifest-list digests.
+
 ## Consequences
 
 - The LocalDB workflow and `scripts\dev-token.ps1` stay in place. Compose is an additional local entry.

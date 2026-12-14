@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/mssql/server:2022-CU22-ubuntu-22.04@sha256:0074f43a75e11b5d3a27cd7f4325332bf8ae7861255b0b39e4b2d374fe5f449d
+FROM mcr.microsoft.com/mssql/server:2022-CU22-ubuntu-22.04@sha256:db9a8fe3098b7e8bbde41106bdc7caee942e97124e5fdb71b872ca208de3092d
 
 USER root
 COPY deploy/compose/sql-entrypoint.sh /opt/finopsdesk/sql-entrypoint
