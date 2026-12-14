@@ -279,9 +279,23 @@ function LookupSection<T extends { id: string }>({
   }
 
   return (
-    <Stack spacing={1} sx={{ flex: 1, minWidth: 0 }} component="section" aria-label={title}>
+    <Stack spacing={1} sx={{ flex: 1, minWidth: 0, containerType: 'inline-size' }} component="section" aria-label={title}>
       <Typography component="h2" variant="h6">{title}</Typography>
-      <Stack component="form" direction="row" spacing={1} onSubmit={search} sx={{ alignItems: 'flex-start', flexWrap: 'wrap' }}>
+      <Box
+        component="form"
+        onSubmit={search}
+        sx={{
+          display: 'grid',
+          gap: 1,
+          gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+          '& .MuiTextField-root': { gridColumn: '1 / -1' },
+          '@container (min-width: 34rem)': {
+            alignItems: 'start',
+            gridTemplateColumns: 'minmax(0, 1fr) fit-content(8rem) fit-content(9rem)',
+            '& .MuiTextField-root': { gridColumn: 'auto' },
+          },
+        }}
+      >
         <TextField
           label={inputLabel}
           value={lookup.draft}
@@ -290,14 +304,14 @@ function LookupSection<T extends { id: string }>({
           helperText={lookup.error ?? 'Search runs when you submit this form.'}
           size="small"
         />
-        <Button type="submit">{searchLabel}</Button>
+        <Button type="submit" variant="outlined">{searchLabel}</Button>
         <Button
           type="button"
           onClick={() => onLookupChange({ ...emptyLookup, pageSize: lookup.pageSize })}
         >
           {clearLabel}
         </Button>
-      </Stack>
+      </Box>
       {query.isPending ? <Alert severity="info" role="status">{loadingLabel}</Alert> : null}
       {query.isError ? <LookupError error={query.error} onRetry={() => void query.refetch()} retrying={query.isFetching} /> : null}
       {empty ? <Alert severity="info">{lookup.applied === null ? emptyUnfiltered : emptyFiltered}</Alert> : null}

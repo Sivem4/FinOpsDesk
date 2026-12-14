@@ -22,6 +22,8 @@ describe('reconciliation work queue', () => {
 
     expect(await screen.findByRole('heading', { name: 'Exact matches (1)' })).toBeVisible();
     expect(screen.getByRole('cell', { name: 'REF-Z' })).toBeVisible();
+    expect(screen.getByRole('columnheader', { name: 'Amount' })).toBeVisible();
+    expect(screen.getAllByRole('columnheader', { name: 'Open amount' })).toHaveLength(3);
     expect(screen.getByText('10.50 PLN')).toBeVisible();
     expect(screen.getByText('Exact reference, currency, and open amount')).toBeVisible();
     expect(screen.getAllByRole('button', { name: `Invoice identifier ${invoiceId}` }).length).toBeGreaterThan(0);
@@ -90,6 +92,9 @@ describe('reconciliation work queue', () => {
     expect(screen.getByRole('cell', { name: '95 points' })).toBeVisible();
     expect(screen.getByRole('cell', { name: '2' })).toBeVisible();
     expect(screen.getByRole('cell', { name: '70 points' })).toBeVisible();
+    for (const name of ['Outstanding', 'Unapplied', 'Suggested', 'Action']) {
+      expect(screen.getByRole('columnheader', { name })).toBeVisible();
+    }
     expect(screen.getAllByText('25.00 PLN')).toHaveLength(5);
     expect(screen.getByText('40.00 PLN')).toBeVisible();
     expect(screen.getAllByText('Exact reference · 70')).toHaveLength(2);

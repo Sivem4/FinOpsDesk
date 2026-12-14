@@ -32,7 +32,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace FinOpsDesk.IntegrationTests.Api;
 
 [Collection(SqlServerCollection.Name)]
-public sealed class FinancialWriteAuthorizationTests : IDisposable
+public sealed partial class FinancialWriteAuthorizationTests : IDisposable
 {
     private const string OperatorName = "deploy-operator";
 
@@ -360,7 +360,8 @@ public sealed class FinancialWriteAuthorizationTests : IDisposable
     public async Task Shared_lock_commits_before_a_waiting_role_revocation()
     {
         PausingCommitSync sync = new();
-        await using Host host = await Host.StartAsync(this, reads: true, writes: true, sync: sync);
+        LockTrace locks = new(_fixture.ConnectionString);
+        await using Host host = await Host.StartAsync(this, reads: true, writes: true, sync: sync, locks: locks);
         ApplicationUser user = await host.RequireUserAsync();
         Pair pair = await host.SeedPairAsync("shared-first");
         Guid membership = await host.MembershipIdAsync(user.Id, pair.OrganizationId);
@@ -371,8 +372,8 @@ public sealed class FinancialWriteAuthorizationTests : IDisposable
         try
         {
             await sync.Entered.WaitAsync(TimeSpan.FromSeconds(15));
-            Task revoke = host.RevokeAsync(membership, OrganizationRole.Operator);
-            await WaitForApplicationWaiterAsync(pair.OrganizationId);
+            Task revoke = host.RevokeAsync(membership, OrganizationRole.Operator, locks);
+            await locks.WaitForApplicationWaiterAsync(pair.OrganizationId, holderMode: "S");
             Assert.False(revoke.IsCompleted);
             Assert.Equal(0, await host.CountAllocationsAsync(pair.OrganizationId));
             sync.Release();
@@ -390,7 +391,8 @@ public sealed class FinancialWriteAuthorizationTests : IDisposable
     [Fact]
     public async Task Exclusive_lock_commits_the_revocation_before_the_write_is_denied()
     {
-        await using Host host = await Host.StartAsync(this, reads: true, writes: true);
+        LockTrace locks = new(_fixture.ConnectionString);
+        await using Host host = await Host.StartAsync(this, reads: true, writes: true, locks: locks);
         ApplicationUser user = await host.RequireUserAsync();
         Pair pair = await host.SeedPairAsync("exclusive-first");
         Guid membership = await host.MembershipIdAsync(user.Id, pair.OrganizationId);
@@ -400,12 +402,13 @@ public sealed class FinancialWriteAuthorizationTests : IDisposable
         Task<OrganizationRoleMutationStatus> revoke = host.RevokePausedAsync(
             membership,
             OrganizationRole.Operator,
-            revokeSync);
+            revokeSync,
+            locks);
         try
         {
             await revokeSync.Entered.WaitAsync(TimeSpan.FromSeconds(15));
             Task<HttpResponseMessage> write = host.Client.SendAsync(Confirm(pair, Guid.NewGuid(), host.Csrf));
-            await WaitForApplicationWaiterAsync(pair.OrganizationId);
+            await locks.WaitForApplicationWaiterAsync(pair.OrganizationId, holderMode: "X");
             Assert.Equal(0, await host.CountAllocationsAsync(pair.OrganizationId));
             revokeSync.Release();
             Assert.Equal(OrganizationRoleMutationStatus.Revoked, await revoke);
@@ -582,7 +585,8 @@ public sealed class FinancialWriteAuthorizationTests : IDisposable
     public async Task Session_that_expires_while_waiting_for_the_lock_is_rejected()
     {
         ManualTimeProvider clock = new(TimeProvider.System.GetUtcNow());
-        await using Host host = await Host.StartAsync(this, reads: true, writes: true, clock: clock);
+        LockTrace locks = new(_fixture.ConnectionString);
+        await using Host host = await Host.StartAsync(this, reads: true, writes: true, clock: clock, locks: locks);
         ApplicationUser user = await host.RequireUserAsync();
         Pair pair = await host.SeedPairAsync("expiry");
         Guid membership = await host.MembershipIdAsync(user.Id, pair.OrganizationId);
@@ -592,10 +596,11 @@ public sealed class FinancialWriteAuthorizationTests : IDisposable
         await held.OpenAsync();
         await using SqlTransaction exclusive = (SqlTransaction)await held.BeginTransactionAsync();
         Assert.True(await AcquireAsync(held, exclusive, pair.OrganizationId, "Exclusive", 1000) >= 0);
+        await locks.RecordAsync(held, exclusive, pair.OrganizationId, "X");
         try
         {
             Task<HttpResponseMessage> write = host.Client.SendAsync(Confirm(pair, Guid.NewGuid(), host.Csrf));
-            await WaitForApplicationWaiterAsync(pair.OrganizationId);
+            await locks.WaitForApplicationWaiterAsync(pair.OrganizationId, holderMode: "X");
             clock.Advance(TimeSpan.FromHours(8) + TimeSpan.FromMinutes(1));
             await exclusive.RollbackAsync();
             HttpResponseMessage response = await write;
@@ -611,15 +616,16 @@ public sealed class FinancialWriteAuthorizationTests : IDisposable
             }
         }
 
+        await locks.AssertOrganizationLockReleasedAsync(pair.OrganizationId, expectedSharedTransactions: 1);
         Assert.Equal(0, await host.CountAllocationsAsync(pair.OrganizationId));
         Assert.Equal(0, await host.CountAuditEntriesAsync(pair.OrganizationId));
-        await AssertOrganizationLockReleasedAsync();
     }
 
     [Fact]
     public async Task Session_that_remains_valid_commits_after_waiting_for_the_lock()
     {
-        await using Host host = await Host.StartAsync(this, reads: true, writes: true);
+        LockTrace locks = new(_fixture.ConnectionString);
+        await using Host host = await Host.StartAsync(this, reads: true, writes: true, locks: locks);
         ApplicationUser user = await host.RequireUserAsync();
         Pair pair = await host.SeedPairAsync("still-valid");
         Guid membership = await host.MembershipIdAsync(user.Id, pair.OrganizationId);
@@ -629,10 +635,11 @@ public sealed class FinancialWriteAuthorizationTests : IDisposable
         await held.OpenAsync();
         await using SqlTransaction exclusive = (SqlTransaction)await held.BeginTransactionAsync();
         Assert.True(await AcquireAsync(held, exclusive, pair.OrganizationId, "Exclusive", 1000) >= 0);
+        await locks.RecordAsync(held, exclusive, pair.OrganizationId, "X");
         try
         {
             Task<HttpResponseMessage> write = host.Client.SendAsync(Confirm(pair, Guid.NewGuid(), host.Csrf));
-            await WaitForApplicationWaiterAsync(pair.OrganizationId);
+            await locks.WaitForApplicationWaiterAsync(pair.OrganizationId, holderMode: "X");
             Assert.Equal(0, await host.CountAllocationsAsync(pair.OrganizationId));
             await exclusive.RollbackAsync();
             HttpResponseMessage response = await write;
@@ -646,9 +653,9 @@ public sealed class FinancialWriteAuthorizationTests : IDisposable
             }
         }
 
+        await locks.AssertOrganizationLockReleasedAsync(pair.OrganizationId, expectedSharedTransactions: 2);
         Assert.Equal(1, await host.CountAllocationsAsync(pair.OrganizationId));
         Assert.Equal(1, await host.CountAuditEntriesAsync(pair.OrganizationId));
-        await AssertOrganizationLockReleasedAsync();
     }
 
     [Fact]
@@ -841,32 +848,6 @@ public sealed class FinancialWriteAuthorizationTests : IDisposable
         _stub.DisposeAsync().AsTask().GetAwaiter().GetResult();
     }
 
-    private async Task WaitForApplicationWaiterAsync(Guid organizationId)
-    {
-        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(20));
-        while (!timeout.IsCancellationRequested)
-        {
-            await using SqlConnection connection = new(_fixture.ConnectionString);
-            await connection.OpenAsync(timeout.Token);
-            await using SqlCommand command = new(
-                """
-                SELECT COUNT(*)
-                FROM sys.dm_tran_locks
-                WHERE resource_type = N'APPLICATION' AND request_status = N'WAIT'
-                """,
-                connection);
-            if (Convert.ToInt32(await command.ExecuteScalarAsync(timeout.Token), CultureInfo.InvariantCulture) > 0)
-            {
-                return;
-            }
-
-            await Task.Yield();
-        }
-
-        throw new TimeoutException(
-            "No waiting application lock was observed for " + organizationId.ToString("D") + ". " + await ReadLockSnapshotAsync());
-    }
-
     private async Task WaitForKeyWaiterAsync()
     {
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(20));
@@ -890,28 +871,6 @@ public sealed class FinancialWriteAuthorizationTests : IDisposable
         }
 
         throw new TimeoutException("No waiting row lock was observed. " + await ReadLockSnapshotAsync());
-    }
-
-    private async Task AssertOrganizationLockReleasedAsync()
-    {
-        await using SqlConnection connection = new(_fixture.ConnectionString);
-        await connection.OpenAsync();
-        await using SqlCommand command = new(
-            """
-            SELECT
-                (SELECT COUNT(*)
-                 FROM sys.dm_tran_locks
-                 WHERE resource_database_id = DB_ID()
-                   AND resource_type = N'APPLICATION')
-                +
-                (SELECT COUNT(*)
-                 FROM sys.dm_exec_sessions
-                 WHERE database_id = DB_ID()
-                   AND session_id <> @@SPID
-                   AND open_transaction_count > 0)
-            """,
-            connection);
-        Assert.Equal(0, Convert.ToInt32(await command.ExecuteScalarAsync(), CultureInfo.InvariantCulture));
     }
 
     private sealed class ManualTimeProvider : TimeProvider
@@ -982,7 +941,9 @@ public sealed class FinancialWriteAuthorizationTests : IDisposable
         });
         command.Parameters.Add(new SqlParameter("@mode", SqlDbType.NVarChar, 32) { Value = mode });
         command.Parameters.Add(new SqlParameter("@timeout", SqlDbType.Int) { Value = timeout });
-        return Convert.ToInt32(await command.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
+        return await command.ExecuteScalarAsync() is int result
+            ? result
+            : throw new InvalidOperationException("Missing application lock return code.");
     }
 
     private static async Task<JsonDocument> ReadContractAsync(Host host, string? version = "2")
@@ -1518,7 +1479,8 @@ public sealed class FinancialWriteAuthorizationTests : IDisposable
     public async Task Membership_revocation_waits_behind_a_shared_financial_lock()
     {
         PausingCommitSync sync = new();
-        await using Host host = await Host.StartAsync(this, reads: true, writes: true, sync: sync);
+        LockTrace locks = new(_fixture.ConnectionString);
+        await using Host host = await Host.StartAsync(this, reads: true, writes: true, sync: sync, locks: locks);
         ApplicationUser user = await host.RequireUserAsync();
         Pair pair = await host.SeedPairAsync("membership-behind-shared");
         Guid membership = await host.MembershipIdAsync(user.Id, pair.OrganizationId);
@@ -1529,8 +1491,9 @@ public sealed class FinancialWriteAuthorizationTests : IDisposable
         {
             await sync.Entered.WaitAsync(TimeSpan.FromSeconds(15));
             Task<DeploymentCommandStatus> revoke = EmergencyAsync(
-                controls => controls.RevokeMembershipAsync(_stub.Authority, OidcProtocolStub.Subject, pair.OrganizationId, "phase-7d5-operator", CancellationToken.None));
-            await WaitForApplicationWaiterAsync(pair.OrganizationId);
+                controls => controls.RevokeMembershipAsync(_stub.Authority, OidcProtocolStub.Subject, pair.OrganizationId, "phase-7d5-operator", CancellationToken.None),
+                locks: locks);
+            await locks.WaitForApplicationWaiterAsync(pair.OrganizationId, holderMode: "S");
             Assert.False(revoke.IsCompleted);
             sync.Release();
             using HttpResponseMessage response = await write;
@@ -1548,7 +1511,8 @@ public sealed class FinancialWriteAuthorizationTests : IDisposable
     public async Task Organization_disable_waits_behind_a_shared_financial_lock()
     {
         PausingCommitSync sync = new();
-        await using Host host = await Host.StartAsync(this, reads: true, writes: true, sync: sync);
+        LockTrace locks = new(_fixture.ConnectionString);
+        await using Host host = await Host.StartAsync(this, reads: true, writes: true, sync: sync, locks: locks);
         ApplicationUser user = await host.RequireUserAsync();
         Pair pair = await host.SeedPairAsync("organization-behind-shared");
         Guid membership = await host.MembershipIdAsync(user.Id, pair.OrganizationId);
@@ -1559,8 +1523,9 @@ public sealed class FinancialWriteAuthorizationTests : IDisposable
         {
             await sync.Entered.WaitAsync(TimeSpan.FromSeconds(15));
             Task<DeploymentCommandStatus> disable = EmergencyAsync(
-                controls => controls.DisableOrganizationAsync(pair.OrganizationId, "phase-7d5-operator", CancellationToken.None));
-            await WaitForApplicationWaiterAsync(pair.OrganizationId);
+                controls => controls.DisableOrganizationAsync(pair.OrganizationId, "phase-7d5-operator", CancellationToken.None),
+                locks: locks);
+            await locks.WaitForApplicationWaiterAsync(pair.OrganizationId, holderMode: "S");
             Assert.False(disable.IsCompleted);
             sync.Release();
             using HttpResponseMessage response = await write;
@@ -1578,7 +1543,8 @@ public sealed class FinancialWriteAuthorizationTests : IDisposable
     public async Task Membership_revocation_that_wins_the_exclusive_lock_denies_the_financial_write()
     {
         PausingEmergencySync pause = new();
-        await using Host host = await Host.StartAsync(this, reads: true, writes: true);
+        LockTrace locks = new(_fixture.ConnectionString);
+        await using Host host = await Host.StartAsync(this, reads: true, writes: true, locks: locks);
         ApplicationUser user = await host.RequireUserAsync();
         Pair pair = await host.SeedPairAsync("membership-exclusive");
         Guid membership = await host.MembershipIdAsync(user.Id, pair.OrganizationId);
@@ -1586,12 +1552,13 @@ public sealed class FinancialWriteAuthorizationTests : IDisposable
         await host.SelectAsync(pair.OrganizationId);
         Task<DeploymentCommandStatus> revoke = EmergencyAsync(
             controls => controls.RevokeMembershipAsync(_stub.Authority, OidcProtocolStub.Subject, pair.OrganizationId, "phase-7d5-operator", CancellationToken.None),
-            pause);
+            pause,
+            locks);
         try
         {
             await pause.Entered.WaitAsync(TimeSpan.FromSeconds(15));
             Task<HttpResponseMessage> write = host.Client.SendAsync(Confirm(pair, Guid.NewGuid(), host.Csrf));
-            await WaitForApplicationWaiterAsync(pair.OrganizationId);
+            await locks.WaitForApplicationWaiterAsync(pair.OrganizationId, holderMode: "X");
             Assert.False(write.IsCompleted);
             pause.Release();
             Assert.Equal(DeploymentCommandStatus.MembershipRevoked, await revoke);
@@ -1609,7 +1576,8 @@ public sealed class FinancialWriteAuthorizationTests : IDisposable
     public async Task Organization_disable_that_wins_the_exclusive_lock_denies_the_financial_write()
     {
         PausingEmergencySync pause = new();
-        await using Host host = await Host.StartAsync(this, reads: true, writes: true);
+        LockTrace locks = new(_fixture.ConnectionString);
+        await using Host host = await Host.StartAsync(this, reads: true, writes: true, locks: locks);
         ApplicationUser user = await host.RequireUserAsync();
         Pair pair = await host.SeedPairAsync("organization-exclusive");
         Guid membership = await host.MembershipIdAsync(user.Id, pair.OrganizationId);
@@ -1617,12 +1585,13 @@ public sealed class FinancialWriteAuthorizationTests : IDisposable
         await host.SelectAsync(pair.OrganizationId);
         Task<DeploymentCommandStatus> disable = EmergencyAsync(
             controls => controls.DisableOrganizationAsync(pair.OrganizationId, "phase-7d5-operator", CancellationToken.None),
-            pause);
+            pause,
+            locks);
         try
         {
             await pause.Entered.WaitAsync(TimeSpan.FromSeconds(15));
             Task<HttpResponseMessage> write = host.Client.SendAsync(Confirm(pair, Guid.NewGuid(), host.Csrf));
-            await WaitForApplicationWaiterAsync(pair.OrganizationId);
+            await locks.WaitForApplicationWaiterAsync(pair.OrganizationId, holderMode: "X");
             Assert.False(write.IsCompleted);
             pause.Release();
             Assert.Equal(DeploymentCommandStatus.OrganizationDisabled, await disable);
@@ -1702,10 +1671,12 @@ public sealed class FinancialWriteAuthorizationTests : IDisposable
 
     private async Task<DeploymentCommandStatus> EmergencyAsync(
         Func<IDeploymentEmergencyControls, Task<DeploymentCommandStatus>> command,
-        IDeploymentEmergencySync? sync = null)
+        IDeploymentEmergencySync? sync = null,
+        LockTrace? locks = null)
     {
         ServiceCollection services = new();
         services.AddAccessModule(_fixture.ConnectionString);
+        locks?.ObserveAuthorization(services);
         if (sync is not null)
         {
             services.AddSingleton(sync);
@@ -1772,12 +1743,14 @@ public sealed class FinancialWriteAuthorizationTests : IDisposable
             IBatchExactMatchItemSynchronization? itemSync = null,
             int? lockTimeoutMilliseconds = null,
             TimeProvider? clock = null,
-            bool probes = false)
+            bool probes = false,
+            LockTrace? locks = null)
         {
             FinOpsDeskApiFactory factory = new(
                 test._fixture.ConnectionString,
                 services =>
                 {
+                    locks?.ObserveAuthorization(services);
                     if (sync is not null)
                     {
                         services.RemoveAll<IFinancialCommitLockSync>();
@@ -2019,12 +1992,13 @@ public sealed class FinancialWriteAuthorizationTests : IDisposable
                     CancellationToken.None));
         }
 
-        public async Task RevokeAsync(Guid membershipId, OrganizationRole role)
+        public async Task RevokeAsync(Guid membershipId, OrganizationRole role, LockTrace? locks = null)
         {
             await using AccessDbContext context = _test._fixture.CreateAccessContext();
+            OrganizationRoleStore store = new(context, authorization: locks?.Observe(new OrganizationFinancialAuthorization()));
             Assert.Equal(
                 OrganizationRoleMutationStatus.Revoked,
-                await new OrganizationRoleStore(context).RevokeAsync(
+                await store.RevokeAsync(
                     membershipId,
                     role,
                     DateTimeOffset.UtcNow.AddMinutes(1),
@@ -2035,10 +2009,12 @@ public sealed class FinancialWriteAuthorizationTests : IDisposable
         public async Task<OrganizationRoleMutationStatus> RevokePausedAsync(
             Guid membershipId,
             OrganizationRole role,
-            PausingRoleSync sync)
+            PausingRoleSync sync,
+            LockTrace locks)
         {
             await using AccessDbContext context = _test._fixture.CreateAccessContext();
-            return await new OrganizationRoleStore(context, sync).RevokeAsync(
+            OrganizationRoleStore store = new(context, sync, locks.Observe(new OrganizationFinancialAuthorization()));
+            return await store.RevokeAsync(
                 membershipId,
                 role,
                 DateTimeOffset.UtcNow.AddMinutes(1),

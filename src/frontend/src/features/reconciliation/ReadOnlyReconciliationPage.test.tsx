@@ -15,6 +15,50 @@ afterEach(() => {
 });
 
 describe('read-only reconciliation', () => {
+  it('preserves exact and smart amounts without offering writes to a reader', async () => {
+    const user = userEvent.setup();
+    vi.stubEnv('VITE_AUTH_MODE', 'cookie');
+    sessionStore.replaceCookieSession(cookieSession(), true);
+    const pair = {
+      invoiceId: '11111111-1111-4111-8111-111111111111',
+      bankTransactionId: '22222222-2222-4222-8222-222222222222',
+    };
+    const amount = { amount: 0.0001, currency: 'PLN' };
+    server.use(
+      http.get('/api/matches', () => HttpResponse.json({
+        algorithmVersion: 'exact-1',
+        exactMatches: [{ ...pair, amount, normalizedReference: 'INV1', reason: 'ExactReferenceCurrencyAndOpenAmount' }],
+        ambiguousGroups: [], unmatched: [], ineligible: [],
+      })),
+      http.get('/api/matches/smart', () => HttpResponse.json({
+        algorithmVersion: 'smart-1', advisory: true, truncated: false, coverageLimited: false,
+        suggestions: [{
+          ...pair, rank: 1, score: 70, scoreScale: 'points', contested: false, exactMatchAmbiguous: false,
+          invoiceOutstanding: amount, bankTransactionUnapplied: { amount: 30, currency: 'PLN' }, suggestedAmount: amount,
+          signals: [{ code: 'ReferenceExact', points: 70 }, { code: 'AmountDiffers', points: 0 }],
+        }],
+      })),
+    );
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ReadOnlyReconciliationPage />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByRole('columnheader', { name: 'Amount' })).toBeVisible();
+    expect(screen.getByRole('cell', { name: '0.0001 PLN' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Confirm allocation' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Smart' }));
+    expect(await screen.findByRole('columnheader', { name: 'Suggested' })).toBeVisible();
+    expect(screen.getByRole('columnheader', { name: 'Outstanding' })).toBeVisible();
+    expect(screen.getByRole('columnheader', { name: 'Unapplied' })).toBeVisible();
+    expect(screen.getAllByRole('cell', { name: '0.0001 PLN' })).toHaveLength(2);
+    expect(screen.getByRole('cell', { name: '30.00 PLN' })).toBeVisible();
+    expect(screen.queryByRole('columnheader', { name: 'Action' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Allocate/ })).not.toBeInTheDocument();
+  });
+
   it('refreshes a rate-limited read manually', async () => {
     const user = userEvent.setup();
     let calls = 0;

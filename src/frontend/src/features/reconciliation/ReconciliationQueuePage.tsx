@@ -2,13 +2,8 @@ import {
   Alert,
   AlertTitle,
   Button,
-  Paper,
   Stack,
-  Table,
-  TableBody,
   TableCell,
-  TableContainer,
-  TableHead,
   TablePagination,
   TableRow,
   ToggleButton,
@@ -58,6 +53,7 @@ import {
   type SmartMatchResponse,
   type SmartMatchSuggestion,
 } from './reconciliation-api';
+import { MatchTable } from './MatchTable';
 
 const pageSize = 25;
 
@@ -229,7 +225,7 @@ export function ReconciliationQueuePage() {
 
   return (
     <Stack spacing={2}>
-      <Stack direction="row" spacing={2} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+      <Stack direction="row" useFlexGap spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
         <Typography variant="h4" component="h1">
           Reconciliation
         </Typography>
@@ -673,13 +669,14 @@ function ExactMatchTable({
 }) {
   return (
     <MatchTable
-      headings={['Reference', 'Amount', 'Invoice', 'Bank transaction', 'Reason', 'Action']}
+      kind="exact"
+      actionColumn
       rows={items.map((item) => {
         const action = actionFor(item);
         return (
           <TableRow key={`${item.invoiceId}-${item.bankTransactionId}`}>
             <TableCell>{item.normalizedReference}</TableCell>
-            <TableCell>{formatMoney(item.amount, item.currency)}</TableCell>
+            <TableCell align="right">{formatMoney(item.amount, item.currency)}</TableCell>
             <TableCell><Identifier id={item.invoiceId} kind="Invoice" /></TableCell>
             <TableCell><Identifier id={item.bankTransactionId} kind="Bank transaction" /></TableCell>
             <TableCell>{reasonLabel(item.reason)}</TableCell>
@@ -704,11 +701,11 @@ function ExactMatchTable({
 function AmbiguousTable({ items }: { items: AmbiguousMatchGroup[] }) {
   return (
     <MatchTable
-      headings={['Reference', 'Open amount', 'Reason', 'Invoices', 'Bank transactions']}
+      kind="ambiguous"
       rows={items.map((item) => (
         <TableRow key={`${item.normalizedReference}-${item.currency}-${item.openAmount}`}>
           <TableCell>{item.normalizedReference}</TableCell>
-          <TableCell>{formatMoney(item.openAmount, item.currency)}</TableCell>
+          <TableCell align="right">{formatMoney(item.openAmount, item.currency)}</TableCell>
           <TableCell>{reasonLabel(item.reason)}</TableCell>
           <TableCell><IdentifierList ids={item.invoiceIds} kind="Invoice" /></TableCell>
           <TableCell><IdentifierList ids={item.bankTransactionIds} kind="Bank transaction" /></TableCell>
@@ -721,7 +718,7 @@ function AmbiguousTable({ items }: { items: AmbiguousMatchGroup[] }) {
 function ClassifiedTable({ items }: { items: ClassifiedMatchRecord[] }) {
   return (
     <MatchTable
-      headings={['Record', 'Reference', 'Open amount', 'Reason']}
+      kind="classified"
       rows={items.map((item) => {
         const id = item.invoiceId ?? item.bankTransactionId ?? '';
         const kind = item.invoiceId !== null ? 'Invoice' : 'Bank transaction';
@@ -729,7 +726,7 @@ function ClassifiedTable({ items }: { items: ClassifiedMatchRecord[] }) {
           <TableRow key={`${item.classification}-${id}`}>
             <TableCell><Identifier id={id} kind={kind} /></TableCell>
             <TableCell>{item.normalizedReference ?? 'None'}</TableCell>
-            <TableCell>{formatMoney(item.openAmount, item.currency)}</TableCell>
+            <TableCell align="right">{formatMoney(item.openAmount, item.currency)}</TableCell>
             <TableCell>{reasonLabel(item.reason)}</TableCell>
           </TableRow>
         );
@@ -747,16 +744,17 @@ function SuggestionTable({
 }) {
   return (
     <MatchTable
-      headings={['Rank', 'Score', 'Invoice', 'Bank transaction', 'Outstanding', 'Unapplied', 'Suggested', 'Flags', 'Signals', 'Action']}
+      kind="smart"
+      actionColumn
       rows={items.map((item) => (
         <TableRow key={`${item.invoiceId}-${item.bankTransactionId}`}>
           <TableCell>{item.rank}</TableCell>
           <TableCell>{item.score} {item.scoreScale}</TableCell>
           <TableCell><Identifier id={item.invoiceId} kind="Invoice" /></TableCell>
           <TableCell><Identifier id={item.bankTransactionId} kind="Bank transaction" /></TableCell>
-          <TableCell>{formatMoney(item.invoiceOutstanding, item.invoiceOutstandingCurrency)}</TableCell>
-          <TableCell>{formatMoney(item.bankTransactionUnapplied, item.bankTransactionUnappliedCurrency)}</TableCell>
-          <TableCell>{formatMoney(item.suggestedAmount, item.suggestedAmountCurrency)}</TableCell>
+          <TableCell align="right">{formatMoney(item.invoiceOutstanding, item.invoiceOutstandingCurrency)}</TableCell>
+          <TableCell align="right">{formatMoney(item.bankTransactionUnapplied, item.bankTransactionUnappliedCurrency)}</TableCell>
+          <TableCell align="right">{formatMoney(item.suggestedAmount, item.suggestedAmountCurrency)}</TableCell>
           <TableCell>
             <Stack spacing={0.5}>
               <span>{item.contested ? 'Contested' : 'Not marked contested'}</span>
@@ -788,21 +786,6 @@ function SuggestionTable({
   );
 }
 
-function MatchTable({ headings, rows }: { headings: string[]; rows: ReactNode[] }) {
-  return (
-    <TableContainer component={Paper} sx={{ overflowX: 'auto' }}>
-      <Table size="small">
-        <TableHead>
-          <TableRow>
-            {headings.map((heading) => <TableCell key={heading}>{heading}</TableCell>)}
-          </TableRow>
-        </TableHead>
-        <TableBody>{rows}</TableBody>
-      </Table>
-    </TableContainer>
-  );
-}
-
 function IdentifierList({ ids, kind }: { ids: string[]; kind: 'Invoice' | 'Bank transaction' }) {
   return (
     <Stack spacing={0.5}>
@@ -830,7 +813,7 @@ function Identifier({ id, kind }: { id: string; kind: 'Invoice' | 'Bank transact
   }
 
   return (
-    <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+    <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', position: 'relative' }}>
       <Typography component="span" variant="body2" sx={{ fontFamily: 'monospace' }} aria-hidden="true">
         {id.slice(0, 8)}
       </Typography>

@@ -29,6 +29,7 @@ import {
   useReviewCaseOpenAttempt,
   type VerifiedReviewCaseOpen,
 } from './review-case-open-attempt';
+import { reasonLabels, recordedSource, sourceLabels } from './review-case-labels';
 import { startReviewCaseSummaryRefresh } from './review-case-summary-api';
 import {
   normalizeReviewCaseOpen,
@@ -240,7 +241,7 @@ function OpenForm({
         control={form.control}
         render={({ field }) => (
           <TextField select label="Reason" value={field.value} onChange={field.onChange} onBlur={field.onBlur}>
-            {reviewCaseOpenReasons.map((reason) => <MenuItem key={reason} value={reason}>{reason}</MenuItem>)}
+            {reviewCaseOpenReasons.map((reason) => <MenuItem key={reason} value={reason}>{reasonLabels[reason]}</MenuItem>)}
           </TextField>
         )}
       />
@@ -250,6 +251,7 @@ function OpenForm({
         render={({ field, fieldState }) => (
           <TextField
             label="Opening invoice id"
+            slotProps={{ inputLabel: { shrink: true } }}
             value={field.value}
             onChange={field.onChange}
             onBlur={field.onBlur}
@@ -264,6 +266,7 @@ function OpenForm({
         render={({ field, fieldState }) => (
           <TextField
             label="Opening bank transaction id"
+            slotProps={{ inputLabel: { shrink: true } }}
             value={field.value}
             onChange={field.onChange}
             onBlur={field.onBlur}
@@ -276,9 +279,16 @@ function OpenForm({
         name="sourceLabel"
         control={form.control}
         render={({ field }) => (
-          <TextField select label="Source" value={field.value} onChange={field.onChange} onBlur={field.onBlur}>
+          <TextField
+            select
+            label="Source"
+            value={field.value}
+            onChange={field.onChange}
+            onBlur={field.onBlur}
+            slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}
+          >
             <MenuItem value="">None</MenuItem>
-            {reviewCaseOpenSources.map((source) => <MenuItem key={source} value={source}>{source}</MenuItem>)}
+            {reviewCaseOpenSources.map((source) => <MenuItem key={source} value={source}>{sourceLabels[source]}</MenuItem>)}
           </TextField>
         )}
       />
@@ -317,10 +327,10 @@ function StoredOpening({
 
   return (
     <Stack spacing={1} aria-label="Stored review-case opening">
-      <Typography>Reason {attempt.reason}</Typography>
+      <Typography>Reason {reasonLabels[attempt.reason]}</Typography>
       <Typography>Invoice {attempt.invoiceId ?? 'none'}</Typography>
       <Typography>Bank transaction {attempt.bankTransactionId ?? 'none'}</Typography>
-      <Typography>Source {attempt.sourceLabel ?? 'none'}</Typography>
+      <Typography>Source {recordedSource(attempt.sourceLabel)}</Typography>
       <Typography>Note {attempt.note ?? 'none'}</Typography>
       <Typography>
         {unresolved

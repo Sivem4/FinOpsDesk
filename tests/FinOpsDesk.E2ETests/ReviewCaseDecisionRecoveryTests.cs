@@ -45,7 +45,7 @@ public sealed class ReviewCaseDecisionRecoveryTests
             await host.Page.GetByRole(AriaRole.Button, new() { Name = "Show review case", Exact = false }).ClickAsync();
             await host.Page.GetByRole(AriaRole.Button, new() { Name = "Resolve", Exact = true }).ClickAsync();
             await host.Page.GetByLabel("Outcome").ClickAsync();
-            await host.Page.GetByRole(AriaRole.Option, new() { Name = "AllocationRecorded", Exact = true }).ClickAsync();
+            await host.Page.GetByRole(AriaRole.Option, new() { Name = "Allocation recorded", Exact = true }).ClickAsync();
             await host.Page.GetByLabel("Decision allocation id").FillAsync(seeded.AllocationId.ToString("D"));
 
             CaseSnapshot committed;

@@ -61,6 +61,11 @@ import {
   type VerifiedAllocationDisputeResolution,
 } from './allocation-dispute-resolution-attempt';
 
+const outcomeLabels = {
+  upheld: 'Upheld',
+  not_upheld: 'Not upheld',
+} satisfies Record<AllocationDisputeResolutionOutcome, string>;
+
 const resolutionFormSchema = z.object({
   outcome: z.union([z.literal('upheld'), z.literal('not_upheld')]),
   reason: z.string().refine(
@@ -346,7 +351,7 @@ function ResolutionRead({
 function ResolutionFields({ decision }: { decision: AllocationDisputeResolutionDecision }) {
   return (
     <Stack spacing={0.5}>
-      <Typography>{`Outcome ${decision.outcome}`}</Typography>
+      <Typography>{`Outcome ${outcomeLabels[decision.outcome]}`}</Typography>
       <Typography sx={{ whiteSpace: 'pre-wrap' }}>{decision.reason}</Typography>
       <Typography>{`Actor source ${decision.actorSource}`}</Typography>
       <Typography sx={{ whiteSpace: 'pre-wrap' }}>{decision.actorId}</Typography>
@@ -390,8 +395,8 @@ function ResolutionForm({
               value={field.value}
               onChange={field.onChange}
             >
-              <FormControlLabel value="upheld" control={<Radio />} label="Upheld" />
-              <FormControlLabel value="not_upheld" control={<Radio />} label="Not upheld" />
+              <FormControlLabel value="upheld" control={<Radio />} label={outcomeLabels.upheld} />
+              <FormControlLabel value="not_upheld" control={<Radio />} label={outcomeLabels.not_upheld} />
             </RadioGroup>
           </FormControl>
         )}

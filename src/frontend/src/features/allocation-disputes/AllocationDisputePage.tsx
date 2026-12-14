@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Alert, Button, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Stack, TextField, Typography } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { Controller, useForm } from 'react-hook-form';
@@ -238,9 +238,15 @@ function AllocationDisputeFilter({
   }, [allocationId, reset]);
 
   return (
-    <Stack
-      spacing={1}
+    <Box
       component="form"
+      sx={{
+        display: 'grid',
+        alignItems: 'start',
+        gap: 1,
+        gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'minmax(0, 26rem) auto' },
+        justifyContent: 'start',
+      }}
       onSubmit={form.handleSubmit((values) => {
         onApply(values.allocationId === '' ? null : values.allocationId);
       })}
@@ -255,12 +261,12 @@ function AllocationDisputeFilter({
             onChange={field.onChange}
             onBlur={field.onBlur}
             error={fieldState.error !== undefined}
-            helperText={fieldState.error?.message}
+            helperText={fieldState.error?.message ?? ' '}
           />
         )}
       />
-      <Button type="submit" variant="contained" sx={{ alignSelf: 'flex-start' }}>Apply filter</Button>
-    </Stack>
+      <Button type="submit" variant="outlined">Apply filter</Button>
+    </Box>
   );
 }
 
