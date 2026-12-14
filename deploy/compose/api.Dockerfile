@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:212fe4cb74627d5adf9817a4088906ae3edff1bd853bb27565d4b46731efe61e AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:90e7fd8e883c907d946b623372587fbca8c4f89e10823881f38409610c907fde AS build
 WORKDIR /src
 COPY Directory.Build.props ./
 COPY src/backend/FinOpsDesk.SharedKernel/FinOpsDesk.SharedKernel.csproj src/backend/FinOpsDesk.SharedKernel/
@@ -12,7 +12,7 @@ COPY src/backend/Modules/FinOpsDesk.Modules.Reconciliation/ src/backend/Modules/
 COPY src/backend/FinOpsDesk.Api/ src/backend/FinOpsDesk.Api/
 RUN dotnet publish src/backend/FinOpsDesk.Api/FinOpsDesk.Api.csproj -c Release -o /app --no-restore
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:1a48394b6f29d3a32c79d9edecd4abda0ecbe8776d567dbfc4590ed6979c740c
+FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:db6fcdd710c211641d62440426fc18c60a374901a3d50a9861efb033d09dfd5c
 USER root
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl \
