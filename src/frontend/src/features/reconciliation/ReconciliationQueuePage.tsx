@@ -17,6 +17,7 @@ import { ApiError, NetworkError, StaleSessionError, UnexpectedResponseError } fr
 import { sessionStore } from '../../shared/api/session-store';
 import { endSession, useSession } from '../../shared/auth/session';
 import { formatMoney, type DecimalString } from '../../shared/money/money';
+import { PageHeader } from '../../shared/ui/PageHeader';
 import type { BankTransactionListItem } from '../bank-transactions/bank-transaction-api';
 import type { InvoiceListItem } from '../invoices/invoice-api';
 import { ManualPairSelectionDialog } from './ManualPairSelectionDialog';
@@ -225,24 +226,22 @@ export function ReconciliationQueuePage() {
 
   return (
     <Stack spacing={2}>
-      <Stack direction="row" useFlexGap spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-        <Typography variant="h4" component="h1">
-          Reconciliation
-        </Typography>
-        <Stack direction="row" spacing={1}>
-          <Button type="button" variant="outlined" onClick={openChooseRecords}>
-            Choose records
-          </Button>
-          {active.isSuccess ? (
-            <Button type="button" onClick={() => void active.refetch()} disabled={active.isFetching}>
-              Refresh
+      <PageHeader
+        title="Reconciliation"
+        description="Inspect exact and smart candidates. An exact match can be confirmed explicitly. Smart suggestions stay advisory and do not allocate money."
+        actions={(
+          <>
+            <Button type="button" variant="outlined" onClick={openChooseRecords}>
+              Choose records
             </Button>
-          ) : null}
-        </Stack>
-      </Stack>
-      <Typography color="text.secondary">
-        Inspect exact and smart candidates. An exact match can be confirmed explicitly. Smart suggestions stay advisory and do not allocate money.
-      </Typography>
+            {active.isSuccess ? (
+              <Button type="button" onClick={() => void active.refetch()} disabled={active.isFetching}>
+                Refresh
+              </Button>
+            ) : null}
+          </>
+        )}
+      />
       <Typography color="text.secondary">
         Exact and Smart are separate reads and can come from different moments in the books.
       </Typography>

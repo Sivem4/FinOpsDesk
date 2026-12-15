@@ -16,6 +16,7 @@ import { useState, type ReactNode } from 'react';
 import { ApiError, NetworkError, UnexpectedResponseError } from '../../shared/api/errors';
 import { useSession } from '../../shared/auth/session';
 import { formatMoney } from '../../shared/money/money';
+import { PageHeader } from '../../shared/ui/PageHeader';
 import { CookieConfirmationControls, CookieConfirmationDialog } from './CookieFinancialWrites';
 import {
   getExactMatches,
@@ -74,19 +75,15 @@ export function ReadOnlyReconciliationPage() {
 
   return (
     <Stack spacing={2}>
-      <Stack direction="row" useFlexGap spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-        <Typography variant="h4" component="h1">
-          Reconciliation
-        </Typography>
-        {active.isSuccess ? (
+      <PageHeader
+        title="Reconciliation"
+        description="Inspect exact and smart candidates. This browser can only read matching suggestions. Confirmation and allocation stay unavailable."
+        actions={active.isSuccess ? (
           <Button type="button" onClick={() => void active.refetch()} disabled={active.isFetching}>
             Refresh
           </Button>
         ) : null}
-      </Stack>
-      <Typography color="text.secondary">
-        Inspect exact and smart candidates. This browser can only read matching suggestions. Confirmation and allocation stay unavailable.
-      </Typography>
+      />
       <ToggleButtonGroup
         exclusive
         size="small"

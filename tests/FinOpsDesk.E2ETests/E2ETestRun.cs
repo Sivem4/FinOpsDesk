@@ -2,9 +2,9 @@ namespace FinOpsDesk.E2ETests;
 
 internal static class E2ETestRun
 {
-    public static async Task RunAsync(TimeSpan limit, Func<E2EHost, Task> journey)
+    public static async Task RunAsync(TimeSpan limit, Func<E2EHost, Task> journey, bool classicScrollbars = false)
     {
-        E2EHost host = await E2EHost.StartAsync(CancellationToken.None);
+        E2EHost host = await E2EHost.StartAsync(CancellationToken.None, classicScrollbars);
         Exception? journeyFailure = null;
         try
         {

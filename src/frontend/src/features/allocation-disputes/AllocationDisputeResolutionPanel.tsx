@@ -19,6 +19,7 @@ import { z } from 'zod';
 import { ApiError, NetworkError, StaleSessionError, UnexpectedResponseError } from '../../shared/api/errors';
 import { sessionStore } from '../../shared/api/session-store';
 import { endSession } from '../../shared/auth/session';
+import { entryFormLayout } from '../../shared/ui/layout';
 import {
   allocationDisputeResolutionQueryKey,
   isExactGuid,
@@ -375,6 +376,7 @@ function ResolutionForm({
     <Stack
       spacing={1}
       component="form"
+      sx={entryFormLayout}
       onSubmit={form.handleSubmit(async (values) => {
         setPending(true);
         try {

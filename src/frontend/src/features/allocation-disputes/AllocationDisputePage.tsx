@@ -7,6 +7,7 @@ import { useSearchParams } from 'react-router';
 
 import { ApiError, NetworkError, StaleSessionError, UnexpectedResponseError } from '../../shared/api/errors';
 import { endSession, useSession } from '../../shared/auth/session';
+import { PageHeader } from '../../shared/ui/PageHeader';
 import {
   allocationDisputeDetailQueryKey,
   allocationDisputeIdsMatch,
@@ -126,10 +127,10 @@ export function AllocationDisputePage() {
 
   return (
     <Stack spacing={2}>
-      <Typography variant="h4" component="h1">Allocation disputes</Typography>
-      <Typography color="text.secondary">
-        These are stored dispute registrations. A later reversal does not remove one or change what it recorded.
-      </Typography>
+      <PageHeader
+        title="Allocation disputes"
+        description="These are stored dispute registrations. A later reversal does not remove one or change what it recorded."
+      />
       {!readable ? <Alert severity="warning">Allocation disputes are not available for this session.</Alert> : null}
       {readable && !address.listValid ? (
         <Alert severity="warning">This allocation dispute address can’t be opened.</Alert>

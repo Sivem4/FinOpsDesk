@@ -33,6 +33,7 @@ import { Link } from 'react-router';
 import { ApiError, StaleSessionError, UnexpectedResponseError, UnknownImportOutcomeError } from '../../shared/api/errors';
 import { sessionStore } from '../../shared/api/session-store';
 import { endSession, useSession } from '../../shared/auth/session';
+import { PageHeader } from '../../shared/ui/PageHeader';
 import { headersFor, importFormSchema, type ImportFormValues } from './import-form';
 import { postImport, UnreadableImportResultError, type ImportCsvResult } from './import-api';
 
@@ -146,13 +147,11 @@ export function ImportWorkspacePage() {
   const failure = mutation.isError && (sameSession || mutation.error instanceof StaleSessionError) ? mutation.error : null;
 
   return (
-    <Stack spacing={3} component="form" sx={{ maxWidth: 960 }} onSubmit={form.handleSubmit((values) => submit(values))}>
-      <Typography variant="h4" component="h1">
-        Imports
-      </Typography>
-      <Typography color="text.secondary">
-        Add invoices or bank transactions from a CSV file.
-      </Typography>
+    <Stack spacing={2} component="form" sx={{ maxWidth: 960 }} onSubmit={form.handleSubmit((values) => submit(values))}>
+      <PageHeader
+        title="Imports"
+        description="Add invoices or bank transactions from a CSV file."
+      />
       <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
         <Stack spacing={3}>
           <FormControl>

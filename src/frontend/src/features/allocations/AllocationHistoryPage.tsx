@@ -22,6 +22,7 @@ import { sessionStore } from '../../shared/api/session-store';
 import { endSession, useSession } from '../../shared/auth/session';
 import { formatMoney } from '../../shared/money/money';
 import { StatusLabel } from '../../shared/ui/StatusLabel';
+import { PageHeader } from '../../shared/ui/PageHeader';
 import {
   AllocationDisputeRecovery,
   AllocationDisputeRegistrationPanel,
@@ -137,19 +138,15 @@ export function AllocationHistoryPage() {
 
   return (
     <Stack spacing={2}>
-      <Stack direction="row" spacing={2} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
-        <Typography variant="h4" component="h1">
-          Allocation history
-        </Typography>
-        {list !== null ? (
+      <PageHeader
+        title="Allocation history"
+        description="These are persisted allocations. A reversed row keeps its original amount. An unfinished reversal stays in this browser tab. An unfinished explicit-amount allocation stays on Reconciliation."
+        actions={list !== null ? (
           <Button onClick={() => void query.refetch()} disabled={query.isFetching}>
             Refresh
           </Button>
         ) : null}
-      </Stack>
-      <Typography color="text.secondary">
-        These are persisted allocations. A reversed row keeps its original amount. An unfinished reversal stays in this browser tab. An unfinished explicit-amount allocation stays on Reconciliation.
-      </Typography>
+      />
       <ExplicitAmountDiscoveryNotice status={allocationAttempt.status} />
       {reversalAttempt.status === 'pending' ? (
         <Alert

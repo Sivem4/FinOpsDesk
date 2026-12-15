@@ -66,7 +66,7 @@ internal sealed class E2EHost : IAsyncDisposable
 
     internal int ViteProcessId => _vite.ProcessId;
 
-    public static async Task<E2EHost> StartAsync(CancellationToken cancellationToken)
+    public static async Task<E2EHost> StartAsync(CancellationToken cancellationToken, bool classicScrollbars = false)
     {
         E2EDatabase? database = null;
         E2EApiProcess? api = null;
@@ -109,6 +109,8 @@ internal sealed class E2EHost : IAsyncDisposable
                     playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions
                     {
                         Headless = true,
+                        IgnoreDefaultArgs = classicScrollbars ? ["--hide-scrollbars"] : null,
+                        Args = classicScrollbars ? ["--disable-features=OverlayScrollbar"] : null,
                         Timeout = 30_000,
                     }),
                     "Chromium",

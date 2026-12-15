@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { ApiError } from '../../shared/api/errors';
 import { sessionStore } from '../../shared/api/session-store';
 import { endSession, useSession } from '../../shared/auth/session';
+import { entryFormLayout } from '../../shared/ui/layout';
 import {
   abandonAllocationDisputeAttempt,
   abandonUnreadableAllocationDisputeAttempt,
@@ -245,7 +246,7 @@ export function AllocationDisputeRegistrationPanel({
   }
 
   return (
-    <Stack spacing={1} component="section" aria-label={`Record dispute for allocation ${allocationId}`}>
+    <Stack spacing={1} sx={entryFormLayout} component="section" aria-label={`Record dispute for allocation ${allocationId}`}>
       <form onSubmit={form.handleSubmit((values) => void recordDispute(values))}>
         <Stack spacing={1}>
           <TextField

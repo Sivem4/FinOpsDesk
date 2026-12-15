@@ -8,6 +8,7 @@ import { ApiError, NetworkError, StaleSessionError, UnexpectedResponseError } fr
 import { sessionStore } from '../../shared/api/session-store';
 import { browserAuthMode } from '../../shared/auth/auth-mode';
 import { endSession, useSession } from '../../shared/auth/session';
+import { entryFormLayout } from '../../shared/ui/layout';
 import {
   listReviewCaseComments,
   reviewCaseCommentLastPage,
@@ -415,6 +416,7 @@ function CommentForm({
     <Stack
       spacing={1}
       component="form"
+      sx={entryFormLayout}
       aria-label="Add a review case comment"
       onSubmit={form.handleSubmit(async (values) => {
         const normalized = normalizeReviewCaseCommentText(values.text);

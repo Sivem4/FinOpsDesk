@@ -268,7 +268,7 @@ export function CookieAuthGate() {
             Authorization could not be verified. Financial records stay hidden. This is not a sign-out.
           </Alert>
           {session.displayName === null ? null : (
-            <Typography>Signed in as {session.displayName}</Typography>
+            <Typography sx={{ overflowWrap: 'anywhere' }}>Signed in as {session.displayName}</Typography>
           )}
           {session.activeOrganization === null ? null : (
             <Typography>Active organization: {session.activeOrganization.displayName}</Typography>
@@ -363,7 +363,7 @@ export function CookieAuthGate() {
       >
         <Stack spacing={2}>
           {session.displayName === null ? null : (
-            <Typography>Signed in as {session.displayName}</Typography>
+            <Typography sx={{ overflowWrap: 'anywhere' }}>Signed in as {session.displayName}</Typography>
           )}
           <OrganizationSelector
             organizations={session.organizations}
@@ -404,7 +404,7 @@ export function CookieAuthGate() {
           Authentication succeeded. Financial access is not available for this organization.
         </Alert>
         {session.displayName === null ? null : (
-          <Typography>Signed in as {session.displayName}</Typography>
+          <Typography sx={{ overflowWrap: 'anywhere' }}>Signed in as {session.displayName}</Typography>
         )}
         <OrganizationSelector
           organizations={session.organizations}
