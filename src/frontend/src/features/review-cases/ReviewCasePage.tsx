@@ -26,6 +26,7 @@ import { browserAuthMode } from '../../shared/auth/auth-mode';
 import { endSession, useSession } from '../../shared/auth/session';
 import { formatMoney } from '../../shared/money/money';
 import { StatusLabel } from '../../shared/ui/StatusLabel';
+import { PageHeader } from '../../shared/ui/PageHeader';
 import {
   listReviewCaseAudit,
   type ReviewCaseAuditEntry,
@@ -207,12 +208,12 @@ export function ReviewCasePage() {
 
   return (
     <Stack spacing={2}>
-      <Typography variant="h4" component="h1">Review cases</Typography>
-      <Typography color="text.secondary">
-        {cookie
+      <PageHeader
+        title="Review cases"
+        description={cookie
           ? 'These are existing reconciliation exceptions. This screen only reads them.'
           : 'These are existing reconciliation exceptions. You can open one case for this organization.'}
-      </Typography>
+      />
       {readable && !cookie ? (
         <ReviewCaseOpenPanel
           onSelect={selectOpenedCase}
@@ -250,7 +251,7 @@ export function ReviewCasePage() {
         <Alert severity="warning">The selected review case address is not valid. The list can still be read.</Alert>
       ) : null}
       {readable && paginationValid && filtersValid ? (
-        <Box sx={{ containerType: 'inline-size' }}>
+        <Box sx={{ containerType: 'inline-size', maxWidth: '72rem' }}>
           <FilterForm
             status={statusFilter}
             invoiceId={invoiceId}
@@ -347,7 +348,7 @@ function FilterForm({
         alignItems: 'start',
         gap: 1,
         gridTemplateColumns: 'minmax(0, 1fr)',
-        '@container (min-width: 26rem)': {
+        '@container (min-width: 42rem)': {
           gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
         },
         '@container (min-width: 53rem)': {

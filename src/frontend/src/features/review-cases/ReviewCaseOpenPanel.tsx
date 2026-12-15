@@ -7,6 +7,7 @@ import { Controller, useForm } from 'react-hook-form';
 import { ApiError, StaleSessionError } from '../../shared/api/errors';
 import { sessionStore } from '../../shared/api/session-store';
 import { useSession } from '../../shared/auth/session';
+import { entryFormLayout } from '../../shared/ui/layout';
 import {
   abandonReviewCaseOpenAttempt,
   abandonUnreadableReviewCaseOpenAttempt,
@@ -222,6 +223,7 @@ function OpenForm({
     <Stack
       spacing={1}
       component="form"
+      sx={entryFormLayout}
       onSubmit={form.handleSubmit(async (values) => {
         setSending(true);
         onError(null);

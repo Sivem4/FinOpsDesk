@@ -21,6 +21,7 @@ import { ApiError, NetworkError, UnexpectedResponseError } from '../../shared/ap
 import { browserAuthMode } from '../../shared/auth/auth-mode';
 import { endSession, useSession } from '../../shared/auth/session';
 import { formatMoney } from '../../shared/money/money';
+import { PageHeader } from '../../shared/ui/PageHeader';
 import { listInvoices, type InvoiceListItem } from './invoice-api';
 
 const defaultPage = 1;
@@ -56,24 +57,22 @@ export function InvoiceRegisterPage({ showImportLink = true }: { showImportLink?
 
   return (
     <Stack spacing={2}>
-      <Stack direction="row" spacing={2} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
-        <Typography variant="h4" component="h1">
-          Invoices
-        </Typography>
-        <Stack direction="row" spacing={1}>
-          {showImportLink ? (
-          <Button component={Link} to="/imports" variant="outlined">Import invoices</Button>
-        ) : null}
-          {list !== null ? (
-            <Button onClick={() => void query.refetch()} disabled={query.isFetching}>
-              Refresh
-            </Button>
-          ) : null}
-        </Stack>
-      </Stack>
-      <Typography color="text.secondary">
-        Review your invoices and the amounts still outstanding. Select an invoice number to see its balances.
-      </Typography>
+      <PageHeader
+        title="Invoices"
+        description="Review your invoices and the amounts still outstanding. Select an invoice number to see its balances."
+        actions={(
+          <>
+            {showImportLink ? (
+              <Button component={Link} to="/imports" variant="outlined">Import invoices</Button>
+            ) : null}
+            {list !== null ? (
+              <Button onClick={() => void query.refetch()} disabled={query.isFetching}>
+                Refresh
+              </Button>
+            ) : null}
+          </>
+        )}
+      />
       {!paginationValid ? <InvalidPagination /> : null}
       {paginationValid && query.isPending ? <LoadingState /> : null}
       {paginationValid && query.isError ? (

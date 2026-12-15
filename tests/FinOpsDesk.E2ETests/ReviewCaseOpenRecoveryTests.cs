@@ -47,6 +47,12 @@ public sealed class ReviewCaseOpenRecoveryTests
                 Assert.Equal(0, loss.UnexpectedPosts);
                 await Assertions.Expect(host.Page.GetByText(
                     "This opening has no verified result. Sending it again uses the same request.")).ToBeVisibleAsync();
+                await host.Page.SetViewportSizeAsync(390, 820);
+                await Assertions.Expect(host.Page.GetByRole(AriaRole.Button, new() { Name = "Open navigation" })).ToBeVisibleAsync();
+                await Assertions.Expect(host.Page.GetByText(
+                    "This opening has no verified result. Sending it again uses the same request.")).ToBeVisibleAsync();
+                await host.Page.SetViewportSizeAsync(1274, 820);
+                await Assertions.Expect(host.Page.GetByRole(AriaRole.Navigation, new() { Name = "Main" })).ToBeVisibleAsync();
                 await Assertions.Expect(host.Page.GetByText("Review case opened.")).ToHaveCountAsync(0);
                 await E2EBrowser.RequireStoredRequestAsync(host.Page, AttemptKey, captured);
             }

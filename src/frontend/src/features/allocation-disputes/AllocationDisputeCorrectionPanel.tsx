@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 
+import { entryFormLayout } from '../../shared/ui/layout';
 import {
   allocationDisputeDetailQueryKey,
   allocationDisputeIdsMatch,
@@ -228,7 +229,7 @@ export function AllocationDisputeCorrectionPanel({
   }
 
   return (
-    <Stack spacing={1} component="section" aria-label="Allocation dispute correction">
+    <Stack spacing={1} sx={entryFormLayout} component="section" aria-label="Allocation dispute correction">
       <Typography variant="h6" component="h2">Correction</Typography>
       {visibleSuccess !== null ? (
         <Alert severity="success">

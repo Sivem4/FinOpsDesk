@@ -94,6 +94,13 @@ export function ManualPairSelectionDialog({
       aria-labelledby="manual-pair-selection-title"
       fullWidth
       maxWidth="lg"
+      slotProps={{
+        paper: {
+          sx: (theme) => ({
+            [theme.breakpoints.down('sm')]: { mx: 1, width: 'calc(100% - 16px)' },
+          }),
+        },
+      }}
       transitionDuration={0}
     >
       <DialogTitle id="manual-pair-selection-title">Choose records</DialogTitle>

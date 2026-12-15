@@ -6,6 +6,7 @@ import { Link as RouterLink } from 'react-router';
 import { ApiError } from '../../shared/api/errors';
 import { browserAuthMode } from '../../shared/auth/auth-mode';
 import { useSession } from '../../shared/auth/session';
+import { PageHeader } from '../../shared/ui/PageHeader';
 import { clearSummaryCountsForAccessDenial, getReviewCaseSummary } from '../review-cases/review-case-summary-api';
 import { getAllocationDisputeWorkSummary, allocationDisputeWorkSummaryFreshMs, allocationDisputeWorkSummaryQueryKey } from '../allocation-disputes/allocation-dispute-work-api';
 
@@ -19,7 +20,7 @@ export function OperationsDashboardPage() {
 
   return (
     <Stack spacing={2}>
-      <Typography variant="h4" component="h1">Operations</Typography>
+      <PageHeader title="Operations" />
       {reviewReadable ? <ReviewSection epoch={session.epoch} readiness={session.readiness} cookie={cookie} /> : null}
       {disputeReadable ? <DisputeSection epoch={session.epoch} /> : null}
       {!reviewReadable && !disputeReadable ? (

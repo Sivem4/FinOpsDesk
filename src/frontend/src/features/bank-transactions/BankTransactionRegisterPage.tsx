@@ -10,7 +10,6 @@ import {
   TableHead,
   TablePagination,
   TableRow,
-  Typography,
   Tooltip,
 } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
@@ -21,6 +20,7 @@ import { browserAuthMode } from '../../shared/auth/auth-mode';
 import { endSession, useSession } from '../../shared/auth/session';
 import { compareDecimalAmounts, formatMoney, readMoneyAmount, type DecimalString } from '../../shared/money/money';
 import { StatusLabel } from '../../shared/ui/StatusLabel';
+import { PageHeader } from '../../shared/ui/PageHeader';
 import { listBankTransactions, type BankTransactionListItem } from './bank-transaction-api';
 
 const defaultPage = 1;
@@ -54,24 +54,22 @@ export function BankTransactionRegisterPage({ showImportLink = true }: { showImp
 
   return (
     <Stack spacing={2}>
-      <Stack direction="row" useFlexGap spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-        <Typography variant="h4" component="h1">
-          Bank transactions
-        </Typography>
-        <Stack direction="row" spacing={1}>
-          {showImportLink ? (
-            <Button component={Link} to="/imports" variant="outlined">Import bank transactions</Button>
-          ) : null}
-          {list !== null ? (
-            <Button onClick={() => void query.refetch()} disabled={query.isFetching}>
-              Refresh
-            </Button>
-          ) : null}
-        </Stack>
-      </Stack>
-      <Typography color="text.secondary">
-        These balances are a current observation. They do not reserve a bank transaction.
-      </Typography>
+      <PageHeader
+        title="Bank transactions"
+        description="These balances are a current observation. They do not reserve a bank transaction."
+        actions={(
+          <>
+            {showImportLink ? (
+              <Button component={Link} to="/imports" variant="outlined">Import bank transactions</Button>
+            ) : null}
+            {list !== null ? (
+              <Button onClick={() => void query.refetch()} disabled={query.isFetching}>
+                Refresh
+              </Button>
+            ) : null}
+          </>
+        )}
+      />
       {!paginationValid ? <InvalidPagination /> : null}
       {paginationValid && query.isPending ? <LoadingState /> : null}
       {paginationValid && query.isError ? (

@@ -22,6 +22,7 @@ import {
 } from '../../shared/api/cookie-recovery';
 import { useSession } from '../../shared/auth/session';
 import { readMoney, serializeAllocationBody, type DecimalString } from '../../shared/money/money';
+import { entryFormLayout } from '../../shared/ui/layout';
 import type { ExactMatchItem } from './reconciliation-api';
 
 const confirmedStaleMessage = 'The financial operation was confirmed, but the displayed data could not be refreshed. The lists may be outdated.';
@@ -201,7 +202,7 @@ export function CookieAllocationForm() {
       <RecoveryNotice operation="CreateAllocation" recovery={recovery} allowed={allowed} pending={pending} onRetry={() => void send(true)} />
       {recovery.status === 'invalid' || recovery.status === 'hidden' ? <BlockedStorage /> : null}
       {allowed ? (
-        <Stack spacing={1}>
+        <Stack spacing={1} sx={entryFormLayout}>
           <TextField label="Invoice" value={invoiceId} onChange={(event) => setInvoiceId(event.target.value)} />
           <TextField label="Bank transaction" value={bankTransactionId} onChange={(event) => setBankTransactionId(event.target.value)} />
           <TextField label="Amount" value={amount} onChange={(event) => setAmount(event.target.value)} />

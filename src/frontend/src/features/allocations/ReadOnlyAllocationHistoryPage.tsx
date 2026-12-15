@@ -21,6 +21,7 @@ import { ApiError, NetworkError, UnexpectedResponseError } from '../../shared/ap
 import { useSession } from '../../shared/auth/session';
 import { formatMoney } from '../../shared/money/money';
 import { StatusLabel } from '../../shared/ui/StatusLabel';
+import { PageHeader } from '../../shared/ui/PageHeader';
 import { CookieAllocationForm, CookieReversalControl, CookieReversalOutcome, CookieReversalRecovery } from '../reconciliation/CookieFinancialWrites';
 import { listAllocationAudit, type AllocationAuditEntry } from './allocation-audit-api';
 import { listAllocationHistory, type AllocationHistoryItem } from './allocation-history-api';
@@ -99,21 +100,21 @@ export function ReadOnlyAllocationHistoryPage() {
   return (
     <CookieReversalOutcome>
     <Stack spacing={2}>
-      <Stack direction="row" spacing={2} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
-        <Typography variant="h4" component="h1">
-          Allocation history
-        </Typography>
-        {list !== null ? (
+      <PageHeader
+        title="Allocation history"
+        description={(
+          <>
+            These are persisted allocations. This browser can read history
+            {canReadAudit ? ' and audit entries' : ''}.
+            A write control appears only for the current permission.
+          </>
+        )}
+        actions={list !== null ? (
           <Button onClick={() => void query.refetch()} disabled={query.isFetching}>
             Refresh
           </Button>
         ) : null}
-      </Stack>
-      <Typography color="text.secondary">
-        These are persisted allocations. This browser can read history
-        {canReadAudit ? ' and audit entries' : ''}.
-        A write control appears only for the current permission.
-      </Typography>
+      />
       <CookieAllocationForm />
       <CookieReversalRecovery />
       {filtered && filtersValid ? (

@@ -44,6 +44,7 @@ export function OrganizationSelector({
             key={organization.organizationId}
             type="button"
             variant="contained"
+            sx={{ alignSelf: 'flex-start', maxWidth: '100%' }}
             disabled={disabled}
             onClick={() => onSelect(organization.organizationId)}
           >

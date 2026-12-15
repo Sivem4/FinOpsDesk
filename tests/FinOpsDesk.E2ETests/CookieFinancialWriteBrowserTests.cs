@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 using FinOpsDesk.IntegrationTests.Api;
 using FinOpsDesk.Modules.Access.Domain;
@@ -19,6 +20,10 @@ namespace FinOpsDesk.E2ETests;
 [Collection(E2ECollection.Name)]
 public sealed class CookieFinancialWriteBrowserTests
 {
+    private const string ConfirmationStorage = "finopsdesk.cookie-recovery.confirm";
+    private const string ReversalStorage = "finopsdesk.cookie-recovery.reversal";
+    private const string ReversalReason = "duplicate receipt";
+    private static readonly Regex ConfirmationUrl = new(@"/api/matches/confirm$");
     private static readonly Guid OrganizationId = Guid.Parse("dddddddd-dddd-4ddd-8ddd-dddddddddddd");
 
     [Fact]
@@ -234,54 +239,8 @@ public sealed class CookieFinancialWriteBrowserTests
     public async Task Lost_confirmation_response_keeps_the_original_key_after_reload()
     {
         await using BrowserRun run = await BrowserRun.StartAsync(reversalApprover: false);
-        string? key = null;
-        byte[]? body = null;
-        await run.Page.RouteAsync("**/api/matches/confirm", async route =>
-        {
-            if (!string.Equals(route.Request.Method, "POST", StringComparison.OrdinalIgnoreCase))
-            {
-                await route.FallbackAsync();
-                return;
-            }
-
-            key = route.Request.Headers["idempotency-key"];
-            body = route.Request.PostDataBuffer;
-            IAPIResponse fetched = await route.FetchAsync();
-            Assert.Equal(201, fetched.Status);
-            await using ReconciliationDbContext committed = E2EDatabase.CreateContext(run.ConnectionString);
-            Assert.Equal(1, await committed.Allocations.CountAsync());
-            await route.AbortAsync();
-        });
-        await run.Page.GotoAsync(run.BrowserOrigin);
-        await run.Page.GetByRole(AriaRole.Button, new() { Name = "Sign in" }).ClickAsync();
-        await run.Page.GetByRole(AriaRole.Button, new() { Name = "Select North Ledger" }).ClickAsync();
-        await run.Page.GetByRole(AriaRole.Link, new() { Name = "Reconciliation" }).ClickAsync();
-        await run.Page.GetByRole(AriaRole.Button, new() { Name = "Confirm allocation" }).ClickAsync();
-        await run.Page.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Confirm allocation" }).ClickAsync();
-        await run.Page.GetByText("The outcome is uncertain.").WaitForAsync();
-        await run.Page.UnrouteAsync("**/api/matches/confirm");
-        await run.Page.ReloadAsync();
-        ILocator organization = run.Page.GetByRole(AriaRole.Button, new() { Name = "Select North Ledger" });
-        if (await organization.CountAsync() > 0)
-        {
-            await organization.ClickAsync();
-        }
-
-        await run.Page.GetByRole(AriaRole.Link, new() { Name = "Reconciliation" }).ClickAsync();
-        Task<IResponse> replayTask = run.Page.WaitForResponseAsync(
-            response => response.Url.Contains("/api/matches/confirm", StringComparison.Ordinal) && response.Request.Method == "POST");
-        await run.Page.GetByRole(AriaRole.Button, new() { Name = "Send the same request again" }).ClickAsync();
-        IResponse replay = await replayTask;
-        string replayBody = await replay.TextAsync();
-        Assert.Equal(key, replay.Request.Headers["idempotency-key"]);
-        Assert.True(body is not null && body.AsSpan().SequenceEqual(replay.Request.PostDataBuffer));
-        Assert.Equal(200, replay.Status);
-        Assert.Contains("\"replayed\":true", replayBody, StringComparison.Ordinal);
-
-        await using ReconciliationDbContext reconciliation = E2EDatabase.CreateContext(run.ConnectionString);
-        Assert.Equal(1, await reconciliation.Allocations.CountAsync());
-        Assert.False(string.IsNullOrWhiteSpace(key));
-        Assert.NotNull(body);
+        await SignInAsync(run);
+        await RequireReplayAfterReloadAsync(run, reversal: false);
     }
 
     [Fact]
@@ -290,115 +249,36 @@ public sealed class CookieFinancialWriteBrowserTests
         await using BrowserRun run = await BrowserRun.StartAsync(reversalApprover: true);
         await SignInAsync(run);
         await AllocateAsync(run);
-        string? key = null;
-        byte[]? body = null;
-        await run.Page.RouteAsync("**/api/allocations/**/reverse", async route =>
-        {
-            if (!string.Equals(route.Request.Method, "POST", StringComparison.OrdinalIgnoreCase))
-            {
-                await route.FallbackAsync();
-                return;
-            }
-
-            key = route.Request.Headers["idempotency-key"];
-            body = route.Request.PostDataBuffer;
-            IAPIResponse fetched = await route.FetchAsync();
-            Assert.Equal(200, fetched.Status);
-            await using ReconciliationDbContext committed = E2EDatabase.CreateContext(run.ConnectionString);
-            Assert.Equal(1, await committed.Allocations.CountAsync(item => item.Status == AllocationStatus.Reversed));
-            Assert.Equal(1, await committed.FinancialAuditEntries.CountAsync(item => item.Action == FinancialAuditAction.Reversal));
-            await route.AbortAsync();
-        });
-        await run.Page.GetByRole(AriaRole.Button, new() { Name = "Reverse allocation" }).ClickAsync();
-        await run.Page.GetByRole(AriaRole.Dialog).GetByLabel("Reason").FillAsync("duplicate receipt");
-        await run.Page.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Reverse allocation" }).ClickAsync();
-        await run.Page.GetByText("The outcome is uncertain.").WaitForAsync();
-        await run.Page.UnrouteAsync("**/api/allocations/**/reverse");
-        await run.Page.ReloadAsync();
-        await SelectOrganizationIfPresentAsync(run, "Select North Ledger");
-        await run.Page.GetByRole(AriaRole.Link, new() { Name = "Allocation history" }).ClickAsync();
-        await run.Page.GetByText("Reversed").WaitForAsync();
-        Task<IResponse> replayTask = run.Page.WaitForResponseAsync(
-            response => response.Url.Contains("/reverse", StringComparison.Ordinal) && response.Request.Method == "POST");
-        await run.Page.GetByRole(AriaRole.Button, new() { Name = "Send the same request again" }).ClickAsync();
-        IResponse replay = await replayTask;
-        Assert.Equal(key, replay.Request.Headers["idempotency-key"]);
-        Assert.True(body is not null && body.AsSpan().SequenceEqual(replay.Request.PostDataBuffer));
-        Assert.Equal(200, replay.Status);
-        Assert.Contains("\"replayed\":true", await replay.TextAsync(), StringComparison.Ordinal);
-        await using ReconciliationDbContext reconciliation = E2EDatabase.CreateContext(run.ConnectionString);
-        Assert.Equal(1, await reconciliation.Allocations.CountAsync(item => item.Status == AllocationStatus.Reversed));
-        Assert.Equal(1, await reconciliation.FinancialAuditEntries.CountAsync(item => item.Action == FinancialAuditAction.Reversal));
+        await RequireReplayAfterReloadAsync(run, reversal: true);
     }
 
     [Fact]
     public async Task Uncertain_descriptor_is_not_posted_after_an_organization_switch()
     {
         await using BrowserRun run = await BrowserRun.StartAsync(BrowserSeed.OperatorWithSecondOrganization);
-        string? key = null;
-        int posts = 0;
-        await run.Page.RouteAsync("**/api/matches/confirm", async route =>
-        {
-            if (!string.Equals(route.Request.Method, "POST", StringComparison.OrdinalIgnoreCase))
-            {
-                await route.FallbackAsync();
-                return;
-            }
-
-            posts++;
-            if (posts == 1)
-            {
-                key = route.Request.Headers["idempotency-key"];
-                IAPIResponse fetched = await route.FetchAsync();
-                Assert.Equal(201, fetched.Status);
-                await route.AbortAsync();
-                return;
-            }
-
-            await route.AbortAsync();
-        });
         await SignInAsync(run);
-        await run.Page.GetByRole(AriaRole.Link, new() { Name = "Reconciliation" }).ClickAsync();
-        await run.Page.GetByRole(AriaRole.Button, new() { Name = "Confirm allocation" }).ClickAsync();
-        await run.Page.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Confirm allocation" }).ClickAsync();
-        await run.Page.GetByText("The outcome is uncertain.").WaitForAsync();
-        await run.Page.GetByRole(AriaRole.Button, new() { Name = "Close" }).ClickAsync();
+        await using E2ELossSession loss = await ArmLossAsync(run, reversal: false);
+        E2ECapturedRequest original = await SubmitAndLoseAsync(run, loss, reversal: false);
+        await run.Page.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Close" }).ClickAsync();
         await run.Page.GetByRole(AriaRole.Button, new() { Name = "Switch to South Ledger" }).ClickAsync();
-        await run.Page.GetByText("Active organization: South Ledger").WaitForAsync();
-        Assert.Equal(1, posts);
+        await run.Page.GetByText("Active organization: South Ledger", new() { Exact = true }).WaitForAsync();
+        await run.Page.GetByText("Authentication succeeded. Financial access is not available for this organization.").WaitForAsync();
         Assert.Equal(0, await run.Page.GetByRole(AriaRole.Button, new() { Name = "Send the same request again" }).CountAsync());
-        string? stored = await run.Page.EvaluateAsync<string?>("() => sessionStorage.getItem('finopsdesk.cookie-recovery.confirm')");
-        string capturedKey = key ?? string.Empty;
-        Assert.False(string.IsNullOrWhiteSpace(capturedKey));
-        Assert.Contains(capturedKey, stored, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(0, await run.Page.GetByText("The outcome is uncertain.").CountAsync());
+        Assert.Equal(0, await run.Page.GetByText("This attempt cannot be sent again").CountAsync());
+        await RequireUncertainAsync(run, original, reversal: false);
+        Assert.NotNull(await CommittedAllocationAsync(run, reversal: false, original));
+        Assert.Equal(1, loss.PostCount);
+        Assert.Equal(0, loss.UnexpectedPosts);
     }
 
     [Fact]
     public async Task Role_revocation_after_an_uncertain_post_disables_retry()
     {
         await using BrowserRun run = await BrowserRun.StartAsync(reversalApprover: false);
-        string? key = null;
-        await run.Page.RouteAsync("**/api/matches/confirm", async route =>
-        {
-            if (!string.Equals(route.Request.Method, "POST", StringComparison.OrdinalIgnoreCase))
-            {
-                await route.FallbackAsync();
-                return;
-            }
-
-            key = route.Request.Headers["idempotency-key"];
-            IAPIResponse fetched = await route.FetchAsync();
-            Assert.Equal(201, fetched.Status);
-            await using ReconciliationDbContext committed = E2EDatabase.CreateContext(run.ConnectionString);
-            Assert.Equal(1, await committed.Allocations.CountAsync());
-            await route.AbortAsync();
-        });
         await SignInAsync(run);
-        await run.Page.GetByRole(AriaRole.Link, new() { Name = "Reconciliation" }).ClickAsync();
-        await run.Page.GetByRole(AriaRole.Button, new() { Name = "Confirm allocation" }).ClickAsync();
-        await run.Page.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Confirm allocation" }).ClickAsync();
-        await run.Page.GetByText("The outcome is uncertain.").WaitForAsync();
-        await run.Page.UnrouteAsync("**/api/matches/confirm");
+        await using E2ELossSession loss = await ArmLossAsync(run, reversal: false);
+        E2ECapturedRequest original = await SubmitAndLoseAsync(run, loss, reversal: false);
         await using (AccessDbContext access = E2EDatabase.CreateAccessContext(run.ConnectionString))
         {
             OrganizationRoleAssignment assignment = await access.OrganizationRoleAssignments.SingleAsync(
@@ -407,16 +287,27 @@ public sealed class CookieFinancialWriteBrowserTests
             await access.SaveChangesAsync();
         }
 
-        await run.Page.ReloadAsync();
-        await SelectOrganizationIfPresentAsync(run, "Select North Ledger");
+        IResponse response = await ReloadNorthLedgerAsync(run);
+        using JsonDocument session = JsonDocument.Parse(await response.BodyAsync());
+        JsonElement root = session.RootElement;
+        Assert.True(root.GetProperty("authenticated").GetBoolean());
+        Assert.True(root.GetProperty("financialAccess").GetBoolean());
+        Assert.Equal(OrganizationId, root.GetProperty("activeOrganization").GetProperty("organizationId").GetGuid());
+        JsonElement permissions = root.GetProperty("permissions");
+        Assert.Contains(permissions.EnumerateArray(), item => item.ValueEquals("reconciliation.read"));
+        Assert.DoesNotContain(permissions.EnumerateArray(), item => item.ValueEquals("reconciliation.confirm"));
+
         await run.Page.GetByRole(AriaRole.Link, new() { Name = "Reconciliation" }).ClickAsync();
-        await run.Page.GetByText("was not rolled back").WaitForAsync();
+        await run.Page.GetByText(
+            "This attempt cannot be sent again until the write permission returns. "
+            + "The earlier request was not rolled back, and its idempotency key stays the same.",
+            new() { Exact = true }).WaitForAsync();
         Assert.Equal(0, await run.Page.GetByRole(AriaRole.Button, new() { Name = "Send the same request again" }).CountAsync());
         Assert.Equal(0, await run.Page.GetByText("The financial request was not sent.").CountAsync());
-        string? stored = await run.Page.EvaluateAsync<string?>("() => sessionStorage.getItem('finopsdesk.cookie-recovery.confirm')");
-        string capturedKey = key ?? string.Empty;
-        Assert.False(string.IsNullOrWhiteSpace(capturedKey));
-        Assert.Contains(capturedKey, stored, StringComparison.OrdinalIgnoreCase);
+        await RequireUncertainAsync(run, original, reversal: false);
+        Assert.NotNull(await CommittedAllocationAsync(run, reversal: false, original));
+        Assert.Equal(1, loss.PostCount);
+        Assert.Equal(0, loss.UnexpectedPosts);
     }
 
     [Fact]
@@ -444,12 +335,164 @@ public sealed class CookieFinancialWriteBrowserTests
         await run.Page.GetByRole(AriaRole.Button, new() { Name = "Select North Ledger" }).ClickAsync();
     }
 
-    private static async Task SelectOrganizationIfPresentAsync(BrowserRun run, string name)
+    private static async Task<IResponse> ReloadNorthLedgerAsync(BrowserRun run)
     {
-        ILocator organization = run.Page.GetByRole(AriaRole.Button, new() { Name = name });
-        if (await organization.CountAsync() > 0)
+        IPage page = run.Page;
+        bool IsSession(IResponse response) =>
+            response.Request.Method == "GET" && response.Url == run.BrowserOrigin + "/api/session" && response.Status == 200;
+
+        IResponse session = await page.RunAndWaitForResponseAsync(() => page.ReloadAsync(), IsSession);
+        ILocator select = page.GetByRole(AriaRole.Button, new() { Name = "Select North Ledger" });
+        ILocator active = page.GetByText("Active organization: North Ledger", new() { Exact = true });
+        await select.Or(active).WaitForAsync();
+        if (await select.IsVisibleAsync())
         {
-            await organization.ClickAsync();
+            session = await page.RunAndWaitForResponseAsync(() => select.ClickAsync(), IsSession);
+        }
+
+        await active.WaitForAsync();
+        await page.GetByRole(AriaRole.Link, new() { Name = "Reconciliation" }).WaitForAsync();
+        return session;
+    }
+
+    private static Task<E2ELossSession> ArmLossAsync(BrowserRun run, bool reversal)
+    {
+        return E2ELossSession.ArmAsync(
+            run.Page,
+            reversal ? E2ELostResponse.ReversalUrl : ConfirmationUrl,
+            async () => await CommittedAllocationAsync(run, reversal) is not null,
+            async (request, response) =>
+            {
+                Assert.Equal(reversal ? 200 : 201, response.Status);
+                (bool ok, E2EJsonReply reply) = await E2ELostResponse.ReadReplyAsync(response);
+                Assert.True(ok);
+                Assert.False(reply.Replayed);
+                Assert.Equal(12.50m, reply.Amount);
+                Assert.Equal("PLN", reply.Currency);
+                if (reversal)
+                {
+                    Assert.Equal($"/api/allocations/{reply.AllocationId:D}/reverse", request.Path);
+                    Assert.Equal("reversed", reply.Status);
+                    Assert.Equal(ReversalReason, reply.Reason);
+                }
+
+                Assert.Equal(reply.AllocationId, await CommittedAllocationAsync(run, reversal, request));
+            });
+    }
+
+    private static async Task<E2ECapturedRequest> SubmitAndLoseAsync(BrowserRun run, E2ELossSession loss, bool reversal)
+    {
+        if (!reversal)
+        {
+            await run.Page.GetByRole(AriaRole.Link, new() { Name = "Reconciliation" }).ClickAsync();
+        }
+
+        string action = reversal ? "Reverse allocation" : "Confirm allocation";
+        await run.Page.GetByRole(AriaRole.Button, new() { Name = action }).ClickAsync();
+        ILocator dialog = run.Page.GetByRole(AriaRole.Dialog, new() { Name = reversal ? "Reverse allocation" : "Confirm exact match", Exact = true });
+        if (reversal)
+        {
+            await dialog.GetByLabel("Reason").FillAsync(ReversalReason);
+        }
+
+        await dialog.GetByRole(AriaRole.Button, new() { Name = action }).ClickAsync();
+        E2ECapturedRequest original = await loss.WaitAsync();
+        // The background recovery notice can already be visible while the POST is still in flight.
+        await dialog.GetByText("The outcome is uncertain.").WaitForAsync();
+        await RequireUncertainAsync(run, original, reversal);
+        Assert.Equal(1, loss.PostCount);
+        Assert.Equal(0, loss.UnexpectedPosts);
+        return original;
+    }
+
+    private static async Task RequireUncertainAsync(BrowserRun run, E2ECapturedRequest original, bool reversal)
+    {
+        string key = reversal ? ReversalStorage : ConfirmationStorage;
+        await E2EBrowser.RequireStoredRequestAsync(run.Page, key, original);
+        string raw = await E2EBrowser.ReadSessionAsync(run.Page, key)
+            ?? throw new InvalidOperationException("The cookie recovery record is missing.");
+        using JsonDocument document = JsonDocument.Parse(raw);
+        JsonElement record = document.RootElement;
+        Assert.Equal(2, record.GetProperty("schemaVersion").GetInt32());
+        Assert.Equal(reversal ? "ReverseAllocation" : "ConfirmExactMatch", record.GetProperty("operation").GetString());
+        Assert.Equal("uncertain", record.GetProperty("disposition").GetString());
+        Assert.Equal(OrganizationId, record.GetProperty("organizationId").GetGuid());
+        Assert.True(record.GetProperty("subject").ValueEquals(OidcProtocolStub.Subject));
+        Assert.True(record.GetProperty("issuer").ValueEquals(run.Issuer));
+    }
+
+    private static async Task<Guid?> CommittedAllocationAsync(BrowserRun run, bool reversal, E2ECapturedRequest? original = null)
+    {
+        await using ReconciliationDbContext db = E2EDatabase.CreateContext(run.ConnectionString);
+        Allocation? allocation = await db.Allocations.AsNoTracking().SingleOrDefaultAsync();
+        if (allocation is null || allocation.OrganizationId.Value != OrganizationId
+            || allocation.InvoiceId.Value != run.InvoiceId || allocation.BankTransactionId.Value != run.BankTransactionId
+            || allocation.Status != (reversal ? AllocationStatus.Reversed : AllocationStatus.Confirmed))
+        {
+            return null;
+        }
+
+        List<FinancialAuditEntry> audits = await db.FinancialAuditEntries.AsNoTracking().ToListAsync();
+        FinancialAuditAction action = reversal ? FinancialAuditAction.Reversal : FinancialAuditAction.Confirmation;
+        FinancialAuditEntry? audit = audits.SingleOrDefault(item => item.Action == action);
+        return audits.Count == (reversal ? 2 : 1) && audit?.AllocationId == allocation.Id
+            && (original is null || audit.IdempotencyKey.ToString("D") == original.IdempotencyKey)
+            ? allocation.Id.Value
+            : null;
+    }
+
+    private static async Task RequireReplayAfterReloadAsync(BrowserRun run, bool reversal)
+    {
+        IPage page = run.Page;
+        Regex url = reversal ? E2ELostResponse.ReversalUrl : ConfirmationUrl;
+        int posts = 0;
+        // Count across both route lifetimes, including the handoff to the explicit retry.
+        void CountPost(object? sender, IRequest request)
+        {
+            if (request.Method == "POST" && url.IsMatch(request.Url))
+            {
+                Interlocked.Increment(ref posts);
+            }
+        }
+
+        page.Request += CountPost;
+        try
+        {
+            E2ECapturedRequest original;
+            ILocator retry = page.GetByRole(AriaRole.Button, new() { Name = "Send the same request again" });
+            await using (E2ELossSession loss = await ArmLossAsync(run, reversal))
+            {
+                original = await SubmitAndLoseAsync(run, loss, reversal);
+                await ReloadNorthLedgerAsync(run);
+                await page.GetByRole(AriaRole.Link, new() { Name = reversal ? "Allocation history" : "Reconciliation" }).ClickAsync();
+                if (reversal)
+                {
+                    await page.GetByText("Reversed").WaitForAsync();
+                }
+
+                await retry.WaitForAsync();
+                await RequireUncertainAsync(run, original, reversal);
+                Assert.Equal(0, loss.UnexpectedPosts);
+            }
+
+            Guid? allocationId = await CommittedAllocationAsync(run, reversal, original);
+            Assert.NotNull(allocationId);
+            Assert.Equal(1, Volatile.Read(ref posts));
+            await E2ELostResponse.ReplayAsync(
+                page,
+                url,
+                original,
+                () => retry.ClickAsync(),
+                response => E2ELostResponse.RequireReplayAsync(
+                    response, allocationId.Value, 12.50m, reversal ? "reversed" : null, reversal ? ReversalReason : null));
+            await Assertions.Expect(retry).ToHaveCountAsync(0);
+            Assert.True(await E2EBrowser.ReadSessionAsync(page, reversal ? ReversalStorage : ConfirmationStorage) is null);
+            Assert.Equal(allocationId, await CommittedAllocationAsync(run, reversal, original));
+            Assert.Equal(2, Volatile.Read(ref posts));
+        }
+        finally
+        {
+            page.Request -= CountPost;
         }
     }
 
@@ -603,6 +646,8 @@ public sealed class CookieFinancialWriteBrowserTests
         public string ConnectionString { get; }
 
         public string BrowserOrigin { get; }
+
+        public string Issuer => _stub.Authority;
 
         public static Task<BrowserRun> StartAsync(bool reversalApprover)
         {
